@@ -29,8 +29,10 @@ OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434").rstrip("/")
 CHOSEN_MODEL = os.environ.get("LALA_LOCAL_MODEL", "").strip()   # set by the user, or empty = pick automatically
 DEFAULT_MODEL = "qwen3:8b"
 # models that can use tools, best first (matched by name, any size tag)
-PREFERRED = ["qwen3:8b", "qwen3:14b", "qwen3", "qwen2.5:7b", "qwen2.5:14b", "qwen2.5", "llama3.1:8b", "llama3.1",
-             "mistral-nemo", "mistral-small", "qwen3:4b", "llama3.2:3b", "llama3.2", "mistral"]
+# (newer agent-tuned models first; checked against ollama.com's tool-capable list, Dec 2026)
+PREFERRED = ["muse-glimmer", "qwen3.8", "nemotron-3.5-lightning", "mimo-v2.6", "ornith-1.5:9b", "bonsai-2:9b",
+             "bonsai-2", "qwen3:8b", "qwen3:14b", "qwen3", "qwen2.5:7b", "qwen2.5:14b", "qwen2.5", "llama3.1:8b",
+             "llama3.1", "mistral-nemo", "mistral-small", "qwen3:4b", "llama3.2:3b", "llama3.2", "mistral"]
 LOCAL_MODEL = CHOSEN_MODEL or DEFAULT_MODEL
 
 
