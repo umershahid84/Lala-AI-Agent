@@ -7,7 +7,8 @@ Install Ollama from https://ollama.com, then pull a model that supports tool cal
     ollama pull llama3.1:8b     # an alternative
 
 Settings (environment variables):
-    LALA_LOCAL_MODEL   model name (default qwen3:8b)
+    LALA_LOCAL_MODEL   model name (default: the best tool-capable model you have installed,
+                       e.g. qwen3:8b, llama3.1:8b, llama3.2:3b; qwen3:8b if none)
     OLLAMA_URL         default http://localhost:11434
     LALA_LOCAL_CTX     context window in tokens (default 16384)
 
@@ -25,7 +26,27 @@ import httpx
 from anthropic.lib.tools import ToolError
 
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434").rstrip("/")
-LOCAL_MODEL = os.environ.get("LALA_LOCAL_MODEL", "qwen3:8b")
+CHOSEN_MODEL = os.environ.get("LALA_LOCAL_MODEL", "").strip()   # set by the user, or empty = pick automatically
+DEFAULT_MODEL = "qwen3:8b"
+# models that can use tools, best first (matched by name, any size tag)
+PREFERRED = ["qwen3:8b", "qwen3:14b", "qwen3", "qwen2.5:7b", "qwen2.5:14b", "qwen2.5", "llama3.1:8b", "llama3.1",
+             "mistral-nemo", "mistral-small", "qwen3:4b", "llama3.2:3b", "llama3.2", "mistral"]
+LOCAL_MODEL = CHOSEN_MODEL or DEFAULT_MODEL
+
+
+def _pick(installed: list[str]) -> str:
+    if CHOSEN_MODEL:
+        return CHOSEN_MODEL
+    for want in PREFERRED:
+        for name in installed:
+            base = name.removesuffix(":latest")
+            if base == want or (":" not in want and base.split(":")[0] == want):
+                return name
+    return DEFAULT_MODEL
+
+
+def current_model() -> str:
+    return LOCAL_MODEL
 LOCAL_CTX = int(os.environ.get("LALA_LOCAL_CTX", "16384"))
 HISTORY_LIMIT = 40  # messages kept between turns (small models have small memories)
 
@@ -38,11 +59,13 @@ class LocalBrainError(Exception):
 
 def status() -> dict:
     """Is Ollama running, and which models are installed?"""
+    global LOCAL_MODEL
     try:
         tags = httpx.get(f"{OLLAMA_URL}/api/tags", timeout=2).json()
     except (httpx.HTTPError, ValueError):
         return {"available": False, "model": LOCAL_MODEL, "models": [], "url": OLLAMA_URL}
     models = [m.get("name", "") for m in tags.get("models", [])]
+    LOCAL_MODEL = _pick(models)
     installed = any(m == LOCAL_MODEL or m.split(":")[0] == LOCAL_MODEL for m in models) or \
         any(m == f"{LOCAL_MODEL}:latest" for m in models)
     return {"available": True, "installed": installed, "model": LOCAL_MODEL, "models": models, "url": OLLAMA_URL}
@@ -88,6 +111,7 @@ def run_local(state: Any, system: str, tools: list[Any], user_text: str, max_ste
               trace: list[dict]) -> Iterator[dict[str, Any]]:
     """Run one mission on the local model, yielding UI events. Appends the turn to `trace`
     (chat-format messages) for the training log. Raises LocalBrainError on failure."""
+    status()  # (re)pick the model from what's installed right now
     specs, by_name = _tool_specs(tools)
     history: list[dict] = state.local_history
     turn: list[dict] = [{"role": "user", "content": user_text}]

@@ -392,7 +392,7 @@ def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: 
     yield {"type": "start", "max_steps": MAX_STEPS}
 
     if lean:
-        from local_brain import LOCAL_MODEL, LocalBrainError, run_local
+        from local_brain import LocalBrainError, current_model, run_local
 
         try:
             yield from run_local(state, system, tools, user_text, MAX_STEPS, trace)
@@ -402,7 +402,7 @@ def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: 
             state.pending.clear()
             yield {"type": "error", "text": str(err)}
             return
-        model_name = f"ollama/{LOCAL_MODEL}"
+        model_name = f"ollama/{current_model()}"
     else:
         start_len = len(state.history)
         state.history.append({"role": "user", "content": user_text})
