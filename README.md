@@ -18,7 +18,8 @@ Built with the official [Anthropic Python SDK](https://github.com/anthropics/ant
 ## Quick start
 
 ```bash
-cd ai-agent
+git clone https://github.com/umershahid84/Lala-AI-Agent.git
+cd Lala-AI-Agent
 python -m venv .venv && source .venv/bin/activate    # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 export ANTHROPIC_API_KEY=sk-ant-...                  # Windows: set ANTHROPIC_API_KEY=...
