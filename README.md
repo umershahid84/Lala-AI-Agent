@@ -1,16 +1,16 @@
 # 🤖 AgentPlay — meet Lala, your own playful AI agent (Python)
 
-An autonomous AI agent with a game-like web UI. **Lala** is your personal assistant: ask her anything
-or give her an errand, and watch her plan, use tools, change her facial expression, do maths, take notes,
-search the web, award you badges and level up — all on her own.
+An autonomous AI agent with a game-like web UI. **Lala** is your personal assistant: ask him anything
+or give him an errand, and watch him plan, use tools, change his facial expression, do maths, take notes,
+search the web, award you badges and level up — all on his own.
 
-Lala lives in **Lalaville**, a little animated town on screen. She strolls around the streets, and when
-you ask something like *"find me the cheapest milk in town"*, she checks every store's prices for today,
-puts price tags on the map, and offers driving directions. **You decide**: tap **Let's go** and she drives
-there in her pink car, or **Cancel** and she stays put.
+Lala lives in **Lalaville**, a little animated town on screen. He strolls around the streets, and when
+you ask something like *"find me the cheapest milk in town"*, he checks every store's prices for today,
+puts price tags on the map, and offers driving directions. **You decide**: tap **Let's go** and he drives
+there in his pink car, or **Cancel** and he stays put.
 
-Lala also runs a **$1,000-a-month paper trading account** with real Robinhood prices: she buys and
-sells stocks and options by herself, and the trading desk shows the month's progress and the whole year.
+Lala also runs a **$1,000-a-month paper trading account** with real Robinhood prices: he buys and
+sells stocks and options by himself, and the trading desk shows the month's progress and the whole year.
 
 Built with the official [Anthropic Python SDK](https://github.com/anthropics/anthropic-sdk-python)
 (Claude Opus 5.5) and FastAPI, with a hand-made HTML/CSS/JS front end (no build step).
@@ -40,11 +40,11 @@ so you can try everything right away.
 | **Hours** | Stores open and close by your computer's clock; closed stores are greyed out on the map, and night falls on the town in the evening |
 | **Lala's town tools** | `find_cheapest`, `find_places`, `store_details`, `propose_trip`, `where_am_i` |
 | **Directions** | Shortest route along the streets with turn-by-turn steps ("Turn left onto Cedar Avenue and drive 0.85 mi"), distance and drive/walk time |
-| **Your decision** | Lala only proposes a trip. **Let's go** animates the drive (or walk) and moves her there; **Cancel** keeps her where she is. Either way she's told what you chose with your next message |
+| **Your decision** | Lala only proposes a trip. **Let's go** animates the drive (or walk) and moves him there; **Cancel** keeps him where he is. Either way he's told what you chose with your next message |
 | **Map** | Hover a building for hours and deals; click one to ask Lala about it. "Hide town" collapses the map |
 | **City life** | Traffic lights at all 20 intersections cycle green → yellow → all-red, offset so they don't all switch together. Cars, taxis, buses and a police car (flashing lights) stop at the stop line on red, queue behind each other, show brake lights, turn at intersections and drive in and out of town. Pedestrians walk the sidewalks from shop to shop, wait at the kerb and cross on the zebra crossings when their light is green, some walking a dog. Ducks paddle on the park pond |
 | **Day & night** | Follows your computer's clock: in the evening the town darkens, street lamps glow, windows light up and cars turn their headlights on |
-| **Lala in traffic** | Lala obeys the lights too and other cars won't drive through her; the trip card narrates the drive ("🚦 Waiting at a red light… 0.85 mi to go") |
+| **Lala in traffic** | Lala obeys the lights too and other cars won't drive through him; the trip card narrates the drive ("🚦 Waiting at a red light… 0.85 mi to go") |
 
 Lalaville's stores and prices are simulated, so they aren't real-world prices. They all live in `city.py`
 (`PLACES`, `PRODUCTS`, `price_for()`), so they could be swapped for real data later (your location,
@@ -60,7 +60,7 @@ uses web search (the 🌐 Internet switch, on by default).
 | **Year in review** | Total invested = $1,000 × months traded (a full year = $12,000); total P&L = sum of the monthly results, with a month-by-month chart and table |
 | **Stocks** | Bought by dollar amount (fractional shares) at the ask, sold at the bid |
 | **Options** | Long calls/puts only, at most $500 of premium at a time; expired contracts settle at intrinsic value |
-| **Auto-trading** | Toggle it on the desk: Lala runs a session on her own every 30 min / hour / 2 hours / day while the market is open. Off by default because each session costs a few Claude API calls |
+| **Auto-trading** | Toggle it on the desk: Lala runs a session on his own every 30 min / hour / 2 hours / day while the market is open. Off by default because each session costs a few Claude API calls |
 | **Trade now** | "Let Lala trade now" runs a session you can watch live in the chat |
 
 Everything is saved in `data/lala_ledger.json` (git-ignored), so it survives restarts.
