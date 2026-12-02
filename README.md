@@ -41,6 +41,9 @@ so you can try everything right away.
 | **Directions** | Shortest route along the streets with turn-by-turn steps ("Turn left onto Cedar Avenue and drive 0.85 mi"), distance and drive/walk time |
 | **Your decision** | Lala only proposes a trip. **Let's go** animates the drive (or walk) and moves her there; **Cancel** keeps her where she is. Either way she's told what you chose with your next message |
 | **Map** | Hover a building for hours and deals; click one to ask Lala about it. "Hide town" collapses the map |
+| **City life** | Traffic lights at all 20 intersections cycle green → yellow → all-red, offset so they don't all switch together. Cars, taxis, buses and a police car (flashing lights) stop at the stop line on red, queue behind each other, show brake lights, turn at intersections and drive in and out of town. Pedestrians walk the sidewalks from shop to shop, wait at the kerb and cross on the zebra crossings when their light is green, some walking a dog. Ducks paddle on the park pond |
+| **Day & night** | Follows your computer's clock: in the evening the town darkens, street lamps glow, windows light up and cars turn their headlights on |
+| **Lala in traffic** | Lala obeys the lights too and other cars won't drive through her; the trip card narrates the drive ("🚦 Waiting at a red light… 0.85 mi to go") |
 
 Lalaville's stores and prices are simulated, so they aren't real-world prices. They all live in `city.py`
 (`PLACES`, `PRODUCTS`, `price_for()`), so they could be swapped for real data later (your location,
