@@ -17,7 +17,7 @@ const FACES = {
 const TOOL_ICONS = {
   set_mood: "🎭", set_plan: "🗺️", complete_step: "✅", roll_dice: "🎲", random_pick: "🎩",
   calculate: "🧮", save_note: "📝", read_notes: "📖", award_badge: "🏅", get_current_time: "⏰",
-  find_cheapest: "🏷️", find_places: "🗺️", store_details: "🏪", propose_trip: "🚗", where_am_i: "📍",
+  remember: "🧠", write_trading_lesson: "📝", find_cheapest: "🏷️", find_places: "🗺️", store_details: "🏪", propose_trip: "🚗", where_am_i: "📍",
   web_search: "🌐", get_account: "💼", get_stock_quotes: "📊", find_options: "🔍", buy_stock: "🟢",
   sell_stock: "🔴", buy_option: "🎟️", sell_option: "💸", write_journal: "📔", get_year_report: "📅",
 };
@@ -63,6 +63,11 @@ async function init() {
     $("chips").append(b);
   }
   $("personality").onchange = () => resetChat($("personality").value);
+  const savedBrain = localGet("lala_brain");
+  if (savedBrain) $("brain").value = savedBrain;
+  $("brain").onchange = () => { localSet("lala_brain", $("brain").value); window.deskSaveSettings?.(); checkBrains(); };
+  checkBrains();
+  loadMemory();
   $("reset").onclick = () => resetChat($("personality").value);
   $("composer").onsubmit = (e) => { e.preventDefault(); launch(); };
   $("input").addEventListener("keydown", (e) => {
@@ -110,7 +115,7 @@ async function launch(opts = {}) {
     const res = await fetch("/api/mission", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ player_id: state.player_id, message: text, effort: $("effort").value,
-                             web: $("web").checked, trade_session: !!opts.tradeSession }),
+                             web: $("web").checked, trade_session: !!opts.tradeSession, brain: $("brain").value }),
     });
     if (!res.ok) throw new Error((await res.json()).detail || res.statusText);
     const reader = res.body.getReader();
@@ -175,6 +180,8 @@ async function handle(ev, typing) {
     case "stats": renderStats(ev, true); break;
     case "error": addMsg("error", "⚠️ " + ev.text); setMood("confused"); break;
     case "done": renderStats(ev, true); break;
+    case "turn": addFeedback(ev.id); break;
+    case "memory": toast(ev.kind === "trading" ? `📝 New trading lesson: ${ev.text}` : `🧠 Lala will remember: ${ev.text}`); loadMemory(); break;
   }
   keepTypingLast();
   scrollDown();
@@ -270,6 +277,84 @@ function showDice(ev) {
     row.append(die);
   }
   last.append(row);
+}
+
+// ---------------------------------------------------------------- brains, feedback & memory
+async function checkBrains() {
+  try {
+    const b = await (await fetch("/api/brains")).json();
+    const opt = $("brain").querySelector('option[value="local"]');
+    const l = b.local;
+    if (!l.available) {
+      opt.textContent = "🏠 Free local model (Ollama not running)";
+      opt.title = `Install Ollama from ollama.com, then run: ollama pull ${l.model}`;
+    } else if (!l.installed) {
+      opt.textContent = `🏠 Free local model (run: ollama pull ${l.model})`;
+    } else {
+      opt.textContent = `🏠 Free local · ${l.model}`;
+    }
+  } catch {}
+}
+
+function addFeedback(turnId) {
+  const msgs = $("feed").querySelectorAll(".msg.agent");
+  const host = msgs[msgs.length - 1];
+  if (!host || host.querySelector(".feedback")) return;
+  const bar = document.createElement("div");
+  bar.className = "feedback";
+  bar.innerHTML = `<span>Helpful?</span><button class="up" title="Good answer">👍</button><button class="down" title="Teach Lala">👎</button>
+    <form class="teach hidden"><input maxlength="300" placeholder="What should Lala do differently next time?"><button>Teach</button></form>`;
+  host.append(bar);
+  const send = async (rating, comment = "") => {
+    bar.querySelectorAll("button").forEach((b) => (b.disabled = true));
+    try {
+      const res = await fetch("/api/feedback", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ turn_id: turnId, rating, comment }) });
+      const body = await res.json();
+      bar.innerHTML = rating === "up" ? "<span>Thanks! 💙</span>" : "<span>Got it, Lala will do better.</span>";
+      if (body.lesson) { toast(`📚 Lala learned: ${body.lesson}`); }
+      if (rating === "up") { setMood("proud"); pop(); say("Glad that helped!"); }
+      else { setMood("determined"); pop(); say("I'll remember that!"); }
+      renderMemory(body.memory);
+    } catch (err) { bar.querySelector("span").textContent = "⚠️ " + err.message; }
+  };
+  bar.querySelector(".up").onclick = () => send("up");
+  bar.querySelector(".down").onclick = () => {
+    const form = bar.querySelector(".teach");
+    form.classList.remove("hidden"); form.querySelector("input").focus();
+  };
+  bar.querySelector(".teach").onsubmit = (e) => { e.preventDefault(); send("down", bar.querySelector("input").value); };
+  scrollDown();
+}
+
+async function loadMemory() {
+  try { renderMemory(await (await fetch("/api/memory")).json()); } catch {}
+}
+
+function renderMemory(m) {
+  if (!m) return;
+  $("mem-score").textContent = `👍 ${m.ratings?.up || 0} · 👎 ${m.ratings?.down || 0}`;
+  const groups = [["facts", "About you"], ["lessons", "Lessons from your feedback"], ["trading", "Trading lessons"]];
+  const box = $("memory");
+  box.innerHTML = "";
+  for (const [kind, title] of groups) {
+    if (!m[kind]?.length) continue;
+    const g = document.createElement("div");
+    g.className = "mem-group";
+    g.innerHTML = `<b>${title}</b>`;
+    m[kind].forEach((item, i) => {
+      const row = document.createElement("div");
+      row.className = "mem-item";
+      row.innerHTML = `<span></span><button title="Forget this">✕</button>`;
+      row.querySelector("span").textContent = item.text;
+      row.querySelector("button").onclick = async () => {
+        renderMemory(await (await fetch(`/api/memory/${kind}/${i}`, { method: "DELETE" })).json());
+      };
+      g.append(row);
+    });
+    box.append(g);
+  }
+  if (!box.children.length) box.innerHTML = '<p class="empty">Nothing learned yet. Rate his answers to teach him!</p>';
 }
 
 // ---------------------------------------------------------------- side panels

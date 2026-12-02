@@ -363,3 +363,21 @@ tr.total td { font-weight: 900; border-top: 1px solid var(--panel-edge); }
   .buddy, .side { overflow: visible; }
   .chat { height: 92vh; min-height: 560px; }
 }
+
+/* ---------- feedback & memory ---------- */
+.feedback { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; padding-top: 6px;
+  border-top: 1px dashed var(--panel-edge); font-size: 12px; color: var(--muted); }
+.feedback button { padding: 2px 8px; font-size: 14px; background: transparent; }
+.feedback .teach { display: flex; gap: 6px; width: 100%; }
+.feedback .teach input { flex: 1; min-width: 0; font: inherit; color: var(--text); background: #0d0b1d;
+  border: 1px solid var(--panel-edge); border-radius: 10px; padding: 6px 10px; }
+.feedback .teach button { font-size: 12px; font-weight: 800; background: var(--accent); border: none; color: #1a0f2e; }
+.mem-score { color: var(--muted); font-weight: 600; font-size: 12px; margin-left: 4px; }
+.mem-help { margin: -4px 0 8px; }
+.mem-group { margin-bottom: 10px; }
+.mem-group > b { display: block; font-size: 12px; color: var(--accent2); margin-bottom: 4px; }
+.mem-item { display: flex; gap: 6px; align-items: flex-start; background: var(--bg2); border-radius: 10px;
+  padding: 6px 8px; margin-bottom: 4px; font-size: 12.5px; animation: fadeUp .3s ease; }
+.mem-item span { flex: 1; }
+.mem-item button { padding: 0 6px; font-size: 11px; background: transparent; border: none; color: var(--muted); }
+.mem-item button:hover { color: var(--red); }

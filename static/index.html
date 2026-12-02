@@ -16,7 +16,13 @@
       <label>Buddy
         <select id="personality"></select>
       </label>
-      <label title="How hard the agent thinks">Brain power
+      <label title="Which AI model powers Lala">Brain
+        <select id="brain">
+          <option value="claude">☁️ Claude (smartest)</option>
+          <option value="local">🏠 Free local model</option>
+        </select>
+      </label>
+      <label title="How hard the agent thinks">Thinking
         <select id="effort">
           <option value="low">🐇 Quick</option>
           <option value="medium" selected>🧠 Balanced</option>
@@ -181,6 +187,9 @@
       <ol id="plan" class="plan"><li class="empty">No active quest.</li></ol>
       <h3>📒 Notepad</h3>
       <div id="notes" class="notes"><p class="empty">Nothing saved yet.</p></div>
+      <h3>🧠 Lala's memory <small id="mem-score" class="mem-score"></small></h3>
+      <p class="muted mem-help">What Lala has learned about you and from your 👍/👎. He reads this before every chat.</p>
+      <div id="memory" class="memory"><p class="empty">Nothing learned yet. Rate his answers to teach him!</p></div>
     </aside>
   </main>
 

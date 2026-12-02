@@ -8,8 +8,10 @@ Every step is turned into a small JSON "event" that the UI animates.
 from __future__ import annotations
 
 import ast
+import json
 import operator
 import random
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Iterator
@@ -18,6 +20,7 @@ import anthropic
 from anthropic import beta_tool
 
 from city import CITY_INSTRUCTIONS, CityState, make_city_tools
+from memory import Memory, make_memory_tools
 
 MODEL = "claude-opus-5-5"
 MAX_STEPS = 12  # the agent's "energy": max model turns per mission
@@ -119,6 +122,7 @@ class AgentState:
     missions: int = 0
     pending: list[dict[str, Any]] = field(default_factory=list)  # events produced by tools
     city: CityState = field(default_factory=CityState)  # where Lala is in Lalaville
+    local_history: list[dict[str, Any]] = field(default_factory=list)  # chat history for the local brain
 
     def emit(self, event: dict[str, Any]) -> None:
         self.pending.append(event)
@@ -306,97 +310,158 @@ def _blocks_to_events(message: Any) -> Iterator[dict[str, Any]]:
                        "result": f"search error: {getattr(content, 'error_code', 'unknown')}", "error": True}
 
 
+_memory: Memory | None = None
+
+
+def memory() -> Memory:
+    global _memory
+    if _memory is None:
+        _memory = Memory()
+    return _memory
+
+
+TRADING_WORDS = re.compile(r"trad|stock|option|portfolio|invest|account|market|profit|loss|p&l|journal|"
+                           r"month|year|buy|sell|share|robinhood|money", re.I)
+LEAN_SKIP = {"award_badge", "get_current_time"}  # fewer tools = better choices on small local models
+
+
+def _claude_trace(message: Any) -> dict:
+    """An assistant message in the common chat format, for the training log."""
+    text = " ".join(b.text for b in message.content if b.type == "text").strip()
+    calls = [{"function": {"name": b.name, "arguments": b.input}} for b in message.content if b.type == "tool_use"]
+    out: dict[str, Any] = {"role": "assistant", "content": text}
+    if calls:
+        out["tool_calls"] = calls
+    return out
+
+
 def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: bool = False,
-                account: Any = None, market: Any = None) -> Iterator[dict[str, Any]]:
+                account: Any = None, market: Any = None, brain: str = "claude",
+                trade_session: bool = False) -> Iterator[dict[str, Any]]:
     """Run one mission and yield UI events as the agent works.
 
-    Lala also gets the Lalaville city tools and, when a paper account is given, the trading tools.
+    brain: "claude" (Claude API) or "local" (a free model running in Ollama on this computer).
+    Lala also gets the Lalaville tools, his memory and, when a paper account is given, the trading tools.
     """
+    lean = brain == "local"
     persona = PERSONALITIES[state.personality]
-    tools: list[Any] = make_tools(state)
+    tools: list[Any] = [t for t in make_tools(state) if not (lean and t.name in LEAN_SKIP)]
     system = f"{persona['style']}\n\n{SHARED_INSTRUCTIONS}"
     notes: list[str] = []
-    if state.personality == "lala":
+    mem = memory()
+    is_lala = state.personality == "lala"
+    with_trading = is_lala and account is not None and (trade_session or not lean or TRADING_WORDS.search(user_text))
+    if is_lala:
         tools += make_city_tools(state.city, state.emit)
+        tools += make_memory_tools(mem, state.emit, trading=bool(with_trading))
         system += f"\n\n{CITY_INSTRUCTIONS}"
         notes, state.city.notes = state.city.notes, []
         where = state.city.snapshot()["where"]
         user_text = "".join(f"[{n}]\n" for n in notes) + f"[You are at {where}.]\n{user_text}"
-    if state.personality == "lala" and account is not None:
+    if with_trading:
         from trading import TRADING_INSTRUCTIONS, make_trading_tools, now_et
 
         tools += make_trading_tools(account, market, state.emit)
         system += f"\n\n{TRADING_INSTRUCTIONS}"
+        if mem.trading_block():
+            system += f"\n\n{mem.trading_block()}"
         user_text = f"[{now_et():%A %d %B %Y, %H:%M} US/Eastern]\n{user_text}"
-    if web:
+    if is_lala and mem.prompt_block():
+        system += f"\n\n{mem.prompt_block()}"
+    if web and not lean:
         tools.append({"type": "web_search_20260209", "name": "web_search", "max_uses": 5})
 
-    start_len = len(state.history)
-    state.history.append({"role": "user", "content": user_text})
     state.missions += 1
+    trace: list[dict[str, Any]] = []
     yield {"type": "start", "max_steps": MAX_STEPS}
 
-    try:
-        runner = client().beta.messages.tool_runner(
-            model=MODEL,
-            max_tokens=16000,
-            system=system,
-            thinking={"type": "adaptive", "display": "summarized"},
-            output_config={"effort": effort},
-            # If a safety classifier declines, the server retries on a fallback model.
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-            tools=tools,
-            messages=list(state.history),
-            max_iterations=MAX_STEPS,
-        )
-        step = 0
-        for message in runner:
-            step += 1
-            yield {"type": "energy", "step": step, "max_steps": MAX_STEPS}
-            state.history.append(message.to_param())
-            yield from _blocks_to_events(message)
+    if lean:
+        from local_brain import LOCAL_MODEL, LocalBrainError, run_local
 
-            if message.stop_reason == "refusal":
-                yield {"type": "say", "text": "Hmm, that's a mission I can't take on. Try another one?"}
-                break
-
-            # Run the tools Claude asked for (the runner caches and reuses this response).
-            results = runner.generate_tool_call_response() if message.stop_reason == "tool_use" else None
-            yield from state.pending
+        try:
+            yield from run_local(state, system, tools, user_text, MAX_STEPS, trace)
+        except LocalBrainError as err:
+            state.city.notes[:0] = notes
+            state.missions -= 1
             state.pending.clear()
-            if results:
-                state.history.append(results)
-                for r in results["content"]:
-                    if isinstance(r, dict) and r.get("type") == "tool_result":
-                        content = r.get("content")
-                        if isinstance(content, list):
-                            content = " ".join(c.get("text", "") for c in content if isinstance(c, dict))
-                        yield {"type": "tool_result", "id": r["tool_use_id"], "result": content,
-                               "error": bool(r.get("is_error"))}
-        else:
-            if step >= MAX_STEPS and state.history and state.history[-1]["role"] == "user":
-                yield {"type": "say", "text": "*yawns* ...out of energy for this mission! Ask me to keep going."}
-    except anthropic.APIError as err:
-        # Roll the conversation back so a failed mission leaves no half-finished turn behind.
-        del state.history[start_len:]
-        state.city.notes[:0] = notes  # tell Lala next time instead
-        state.missions -= 1
-        state.pending.clear()
-        if isinstance(err, anthropic.AuthenticationError):
-            text = "No valid API key. Set ANTHROPIC_API_KEY and restart the server."
-        elif isinstance(err, anthropic.RateLimitError):
-            text = "Rate limited - give me a moment and try again."
-        elif isinstance(err, anthropic.APIStatusError):
-            text = f"API error {err.status_code}: {err.message}"
-        elif isinstance(err, anthropic.APIConnectionError):
-            text = "Couldn't reach the Claude API. Check your connection."
-        else:
-            text = f"Something went wrong: {err}"
-        yield {"type": "error", "text": text}
-        return
+            yield {"type": "error", "text": str(err)}
+            return
+        model_name = f"ollama/{LOCAL_MODEL}"
+    else:
+        start_len = len(state.history)
+        state.history.append({"role": "user", "content": user_text})
+        trace.append({"role": "user", "content": user_text})
+        try:
+            runner = client().beta.messages.tool_runner(
+                model=MODEL,
+                max_tokens=16000,
+                system=system,
+                thinking={"type": "adaptive", "display": "summarized"},
+                output_config={"effort": effort},
+                # If a safety classifier declines, the server retries on a fallback model.
+                betas=["server-side-fallback-2026-07-01"],
+                fallbacks="default",
+                tools=tools,
+                messages=list(state.history),
+                max_iterations=MAX_STEPS,
+            )
+            step = 0
+            for message in runner:
+                step += 1
+                yield {"type": "energy", "step": step, "max_steps": MAX_STEPS}
+                state.history.append(message.to_param())
+                trace.append(_claude_trace(message))
+                yield from _blocks_to_events(message)
+
+                if message.stop_reason == "refusal":
+                    yield {"type": "say", "text": "Hmm, that's a mission I can't take on. Try another one?"}
+                    break
+
+                # Run the tools Claude asked for (the runner caches and reuses this response).
+                results = runner.generate_tool_call_response() if message.stop_reason == "tool_use" else None
+                yield from state.pending
+                state.pending.clear()
+                if results:
+                    state.history.append(results)
+                    names = {b.id: b.name for b in message.content if b.type == "tool_use"}
+                    for r in results["content"]:
+                        if isinstance(r, dict) and r.get("type") == "tool_result":
+                            content = r.get("content")
+                            if isinstance(content, list):
+                                content = " ".join(c.get("text", "") for c in content if isinstance(c, dict))
+                            trace.append({"role": "tool", "tool_name": names.get(r["tool_use_id"], ""),
+                                          "content": content if isinstance(content, str) else json.dumps(content)})
+                            yield {"type": "tool_result", "id": r["tool_use_id"], "result": content,
+                                   "error": bool(r.get("is_error"))}
+            else:
+                if step >= MAX_STEPS and state.history and state.history[-1]["role"] == "user":
+                    yield {"type": "say", "text": "*yawns* ...out of energy for this mission! Ask me to keep going."}
+        except anthropic.APIError as err:
+            # Roll the conversation back so a failed mission leaves no half-finished turn behind.
+            del state.history[start_len:]
+            state.city.notes[:0] = notes  # tell Lala next time instead
+            state.missions -= 1
+            state.pending.clear()
+            if isinstance(err, anthropic.AuthenticationError):
+                text = ("No valid API key. Set ANTHROPIC_API_KEY and restart the server, "
+                        "or switch the Brain to the free local model.")
+            elif isinstance(err, anthropic.RateLimitError):
+                text = "Rate limited - give me a moment and try again."
+            elif isinstance(err, anthropic.APIStatusError):
+                text = f"API error {err.status_code}: {err.message}"
+            elif isinstance(err, anthropic.APIConnectionError):
+                text = "Couldn't reach the Claude API. Check your connection."
+            else:
+                text = f"Something went wrong: {err}"
+            yield {"type": "error", "text": text}
+            return
+        model_name = MODEL
 
     state.gain_xp(10)
     yield from state.pending
     state.pending.clear()
+    if is_lala:
+        turn_id = mem.log_turn({"brain": brain, "model": model_name, "system": system,
+                                "tools": [t.name for t in tools if not isinstance(t, dict)], "messages": trace})
+        yield {"type": "turn", "id": turn_id}
     yield {"type": "done", **state.stats()}

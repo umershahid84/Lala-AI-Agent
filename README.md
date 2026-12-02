@@ -31,6 +31,46 @@ Open <http://localhost:8000> and launch a mission, or open **📈 Lala's trading
 Without Robinhood configured, the trading desk uses a clearly labelled **simulated market**,
 so you can try everything right away.
 
+## 🧠 Two brains, and a Lala who keeps learning
+
+Pick Lala's brain in the top bar:
+
+| Brain | Cost | Notes |
+|---|---|---|
+| **☁️ Claude** | Pay per use (Anthropic API key) | The smartest option: best at multi-step errands, trading and web search |
+| **🏠 Free local model** | Free, runs on your computer | Uses [Ollama](https://ollama.com). No API key, and your chats never leave your machine |
+
+**Set up the free brain (one time):**
+1. Install Ollama from [ollama.com/download](https://ollama.com/download) and start it.
+2. Download a model that can use tools: `ollama pull qwen3:8b` (about 5 GB; wants 8 GB+ of RAM, faster with a graphics card).
+   On a lighter laptop use `ollama pull qwen3:4b` and set `LALA_LOCAL_MODEL=qwen3:4b`.
+3. Restart `python app.py` and choose **🏠 Free local model** in the Brain menu (it shows whether Ollama is running).
+
+Small local models are less reliable than Claude at long, multi-step tasks; the app gives them a
+shorter tool list (trading tools only when you talk about trading) to help them choose well.
+Web search is only available with the Claude brain.
+
+**How Lala keeps getting better (with either brain):**
+- **👍 / 👎 on every answer.** Tap 👎 and type what he should do differently ("always tell me the walking
+  time too"). That becomes a lesson he follows from then on.
+- **He remembers you.** When you mention something worth keeping ("I'm vegetarian", "I prefer walking"),
+  he saves it with his `remember` tool.
+- **He learns from trading.** When a new month starts, he reviews last month's results and writes
+  trading lessons for the next one.
+- Everything he has learned shows in **🧠 Lala's memory** on the right, where you can delete anything with ✕.
+  It's added to his instructions before every conversation.
+
+**Real fine-tuning (optional, later).** Every conversation and your rating is saved in
+`data/training/`. Once you have a few hundred 👍 conversations:
+```bash
+python export_training.py          # 👍 conversations -> data/training/finetune.jsonl
+```
+That file is in the standard chat format (messages with tool calls, plus tool schemas). You can
+fine-tune an open model such as Qwen3 on it with a LoRA tool like [Unsloth](https://github.com/unslothai/unsloth)
+(their free Google Colab notebooks work if you don't have a strong graphics card), export it as GGUF,
+and load it into Ollama with a Modelfile (`FROM ./lala.gguf`, then `ollama create lala -f Modelfile`).
+Set `LALA_LOCAL_MODEL=lala`, and the free brain is now your own trained Lala.
+
 ## 🏙️ Lalaville
 
 | | |
@@ -108,6 +148,9 @@ browser ──POST /api/mission──▶ app.py ──▶ agent.run_mission()
   function with `@beta_tool`). The SDK's **tool runner** drives the autonomous loop: Claude
   decides which tools to call, the runner executes them and sends results back until Claude is done.
   Each step becomes a small JSON event (`thought`, `tool_call`, `mood`, `plan`, `badge`, …).
+* `local_brain.py` — the free brain: the same agent loop over a local model in Ollama.
+* `memory.py` — long-term memory (facts, feedback lessons, trading lessons), ratings and the training log.
+* `export_training.py` — turns rated conversations into a fine-tuning dataset.
 * `city.py` — Lalaville: places, products, daily prices, route finding, directions, and Lala's town tools.
 * `trading.py` — the paper account (fills, monthly reset, yearly roll-up) and Lala's trading tools
   (`get_account`, `get_stock_quotes`, `find_options`, `buy_stock`, `sell_stock`, `buy_option`,

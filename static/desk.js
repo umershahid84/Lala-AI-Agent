@@ -67,9 +67,11 @@
   async function saveSettings() {
     await fetch("/api/trading/settings", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ auto: $("auto").checked, interval_min: +$("interval").value, effort: $("effort").value }),
+      body: JSON.stringify({ auto: $("auto").checked, interval_min: +$("interval").value, effort: $("effort").value,
+                             brain: $("brain").value }),
     });
   }
+  window.deskSaveSettings = saveSettings;
   $("auto").onchange = saveSettings;
   $("interval").onchange = saveSettings;
   $("year-select").onchange = () => { year = $("year-select").value; load(); };

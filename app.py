@@ -19,7 +19,8 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from agent import PERSONALITIES, AgentState, run_mission
+import local_brain
+from agent import PERSONALITIES, AgentState, memory, run_mission
 from city import city_layout
 from market import MarketError, build_market
 from trading import PaperAccount, market_open
@@ -44,11 +45,18 @@ _lock = threading.Lock()
 # ---------------------------------------------------------------------------
 # Background scheduler: month rollover, price refreshes, automatic sessions
 # ---------------------------------------------------------------------------
-def _auto_session() -> None:
+REVIEW_PROMPT = ("A new month just started and the account was reset to $1,000. Review last month: call "
+                 "get_year_report, look at what worked and what didn't, then save 1-3 specific lessons with "
+                 "write_trading_lesson and write a short journal entry about the plan for this month.")
+
+
+def _auto_session(prompt: str = AUTO_PROMPT) -> None:
     state = AgentState(personality="lala")
     effort = account.settings.get("effort", "medium")
-    log.info("Lala: starting automatic trading session")
-    for event in run_mission(state, AUTO_PROMPT, effort=effort, account=account, market=market):
+    brain = account.settings.get("brain", "claude")
+    log.info("Lala: starting automatic session (%s brain)", brain)
+    for event in run_mission(state, prompt, effort=effort, account=account, market=market, brain=brain,
+                             trade_session=True):
         if event["type"] == "error":
             account.add_journal(f"⚠️ Automatic session failed: {event['text']}", source="system")
 
@@ -60,6 +68,9 @@ def scheduler() -> None:
         try:
             if account.ensure_month():
                 log.info("New month: account reset to $1,000")
+                if account.settings.get("review", True):  # Lala learns from last month's results
+                    with trade_lock:
+                        _auto_session(REVIEW_PROMPT)
             if not market_open():
                 continue
             now = time.time()
@@ -103,6 +114,7 @@ class MissionRequest(BaseModel):
     effort: str = "medium"
     web: bool = False
     trade_session: bool = False
+    brain: str = "claude"
 
 
 class ResetRequest(BaseModel):
@@ -114,6 +126,13 @@ class TradingSettings(BaseModel):
     auto: bool
     interval_min: int = Field(60, ge=15, le=390)
     effort: str = "medium"
+    brain: str = "claude"
+
+
+class Feedback(BaseModel):
+    turn_id: str
+    rating: str
+    comment: str = ""
 
 
 @app.get("/")
@@ -153,6 +172,8 @@ def mission(req: MissionRequest) -> StreamingResponse:
         raise HTTPException(400, "empty message")
     if req.effort not in EFFORTS:
         raise HTTPException(400, "bad effort")
+    if req.brain not in ("claude", "local"):
+        raise HTTPException(400, "bad brain")
     with _lock:
         if req.player_id in _busy:
             raise HTTPException(409, "agent is already on a mission")
@@ -172,7 +193,8 @@ def mission(req: MissionRequest) -> StreamingResponse:
             account.ensure_month()
             yield f"data: {json.dumps({'type': 'who', 'name': PERSONALITIES[state.personality]['name']})}\n\n"
             for event in run_mission(state, text[:4000], effort=req.effort, web=req.web,
-                                     account=account, market=market):
+                                     account=account, market=market, brain=req.brain,
+                                     trade_session=req.trade_session):
                 yield f"data: {json.dumps(event, default=str)}\n\n"
         finally:
             if locked:
@@ -182,6 +204,36 @@ def mission(req: MissionRequest) -> StreamingResponse:
 
     return StreamingResponse(stream(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# ---------------------------------------------------------------------------
+# Brains, memory & feedback
+# ---------------------------------------------------------------------------
+@app.get("/api/brains")
+def brains() -> dict:
+    return {"claude": {"model": "claude-opus-5-5"}, "local": local_brain.status()}
+
+
+@app.get("/api/memory")
+def get_memory() -> dict:
+    return memory().view()
+
+
+@app.delete("/api/memory/{kind}/{index}")
+def forget(kind: str, index: int) -> dict:
+    mem = memory()
+    if kind not in ("facts", "lessons", "trading") or not 0 <= index < len(mem.data[kind]):
+        raise HTTPException(404, "no such memory")
+    mem.remove(kind, index)
+    return mem.view()
+
+
+@app.post("/api/feedback")
+def feedback(req: Feedback) -> dict:
+    if req.rating not in ("up", "down"):
+        raise HTTPException(400, "rating must be up or down")
+    lesson = memory().rate(req.turn_id, req.rating, req.comment[:500])
+    return {"lesson": lesson, "memory": memory().view()}
 
 
 # ---------------------------------------------------------------------------
@@ -234,8 +286,8 @@ def trading_refresh() -> dict:
 
 @app.post("/api/trading/settings")
 def trading_settings(req: TradingSettings) -> dict:
-    if req.effort not in EFFORTS:
-        raise HTTPException(400, "bad effort")
+    if req.effort not in EFFORTS or req.brain not in ("claude", "local"):
+        raise HTTPException(400, "bad settings")
     with account.lock:
         account.settings.update(req.model_dump())
         account.save()
