@@ -20,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from agent import PERSONALITIES, AgentState, run_mission
+from city import city_layout
 from market import MarketError, build_market
 from trading import PaperAccount, market_open
 
@@ -136,7 +137,8 @@ def reset(req: ResetRequest) -> dict:
     if req.personality not in PERSONALITIES:
         raise HTTPException(400, "unknown personality")
     old = player(req.player_id)
-    fresh = AgentState(personality=req.personality, xp=old.xp, badges=old.badges, missions=old.missions)
+    fresh = AgentState(personality=req.personality, xp=old.xp, badges=old.badges, missions=old.missions,
+                       city=old.city)
     with _lock:
         _players[req.player_id] = fresh
     return fresh.snapshot()
@@ -180,6 +182,32 @@ def mission(req: MissionRequest) -> StreamingResponse:
 
     return StreamingResponse(stream(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# ---------------------------------------------------------------------------
+# Lalaville API
+# ---------------------------------------------------------------------------
+class TripDecision(BaseModel):
+    player_id: str
+    proposal_id: str
+    accept: bool
+
+
+@app.get("/api/city")
+def city(player_id: str) -> dict:
+    c = player(player_id).city
+    pending = next((p for p in c.proposals.values() if p["status"] == "pending"), None)
+    return {**city_layout(), "lala": c.snapshot(), "pending": pending}
+
+
+@app.post("/api/city/decision")
+def city_decision(req: TripDecision) -> dict:
+    c = player(req.player_id).city
+    try:
+        prop = c.decide(req.proposal_id, req.accept)
+    except KeyError as err:
+        raise HTTPException(409, str(err)) from err
+    return {"proposal": prop, "lala": c.snapshot()}
 
 
 # ---------------------------------------------------------------------------

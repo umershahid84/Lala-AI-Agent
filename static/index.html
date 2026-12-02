@@ -25,7 +25,7 @@
         </select>
       </label>
       <label class="toggle" title="Let the agent search the web">
-        <input type="checkbox" id="web"> 🌐 Internet
+        <input type="checkbox" id="web" checked> 🌐 Internet
       </label>
       <button id="reset" class="ghost" title="New conversation (keeps XP and badges)">↺ New chat</button>
     </div>
@@ -75,22 +75,31 @@
     <!-- Center: chat -->
     <section class="panel chat">
       <nav class="tabs" role="tablist">
-        <button class="tab active" data-tab="chat" role="tab">💬 Chat</button>
+        <button class="tab active" data-tab="chat" role="tab">🏙️ Lala's world</button>
         <button class="tab" data-tab="desk" role="tab">📈 Lala's trading desk</button>
       </nav>
 
       <div id="tab-chat" class="tab-body">
+        <div id="city-wrap" class="city-wrap">
+          <div class="city-hud">
+            <span id="city-where">📍 Lala is at home</span>
+            <span id="city-clock"></span>
+            <button id="city-toggle" class="ghost" type="button">▾ Hide town</button>
+          </div>
+          <div class="city-canvas"><canvas id="city" aria-label="Map of Lalaville with Lala walking around"></canvas>
+            <div id="city-tip" class="tip city-tip hidden"></div></div>
+        </div>
         <div id="feed" class="feed">
           <div class="welcome">
             <div class="big">👋</div>
             <h1>Hi, I'm Lala!</h1>
-            <p>Give me a mission and I'll get it done &mdash; or open the <b>trading desk</b> to watch me
-               grow this month's $1,000 paper account.</p>
+            <p>Ask me anything or give me an errand: I'll find the cheapest milk in town and drive you there,
+               answer questions, plan your day&hellip; or open the <b>trading desk</b> to see your paper account.</p>
           </div>
         </div>
         <div id="chips" class="chips"></div>
         <form id="composer" class="composer">
-          <textarea id="input" rows="1" placeholder="e.g. Lala, how is my portfolio doing this month?" autocomplete="off"></textarea>
+          <textarea id="input" rows="1" placeholder="e.g. Lala, find me the cheapest milk in town" autocomplete="off"></textarea>
           <button id="send" type="submit">Launch 🚀</button>
         </form>
       </div>
@@ -178,5 +187,6 @@
   <div id="toast" class="toast hidden"></div>
   <script src="/static/app.js"></script>
   <script src="/static/desk.js"></script>
+  <script src="/static/city.js"></script>
 </body>
 </html>

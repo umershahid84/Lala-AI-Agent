@@ -17,10 +17,15 @@ const FACES = {
 const TOOL_ICONS = {
   set_mood: "🎭", set_plan: "🗺️", complete_step: "✅", roll_dice: "🎲", random_pick: "🎩",
   calculate: "🧮", save_note: "📝", read_notes: "📖", award_badge: "🏅", get_current_time: "⏰",
+  find_cheapest: "🏷️", find_places: "🗺️", store_details: "🏪", propose_trip: "🚗", where_am_i: "📍",
   web_search: "🌐", get_account: "💼", get_stock_quotes: "📊", find_options: "🔍", buy_stock: "🟢",
   sell_stock: "🔴", buy_option: "🎟️", sell_option: "💸", write_journal: "📔", get_year_report: "📅",
 };
 const MISSIONS = [
+  "🥛 Find me the cheapest milk in town and take me there",
+  "☕ Where can I get a latte nearby? Walk me there",
+  "💊 I have a headache, where can I get ibuprofen right now?",
+  "🗓️ Help me plan a relaxing Saturday in Lalaville",
   "💼 Lala, how is my paper portfolio doing this month?",
   "📅 Give me a report on this year's results so far",
   "🎲 Plan a game night for 5 friends, and use dice to pick the games",
@@ -48,6 +53,7 @@ async function init() {
   const snap = await (await fetch("/api/state" + (state.player_id ? `?player_id=${state.player_id}` : ""))).json();
   state.player_id = snap.player_id;
   localSet("agentplay_id", snap.player_id);
+  window.dispatchEvent(new Event("player-ready"));
   applySnapshot(snap);
 
   for (const m of MISSIONS) {
@@ -132,6 +138,9 @@ async function launch(opts = {}) {
 }
 
 window.launchTradeSession = () => launch({ tradeSession: true });
+window.getPlayerId = () => state.player_id;
+window.setMoodFromCity = (mood, reason) => { setMood(mood); pop(); say(reason); };
+window.toastFromCity = (text) => { toast(text); confetti(); };
 window.isBusy = () => busy;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -152,7 +161,9 @@ async function handle(ev, typing) {
     case "account": window.deskRefresh?.(); break;
     case "energy": setEnergy(ev.max_steps - ev.step, ev.max_steps); break;
     case "thought": addThought(ev.text); break;
-    case "say": await addAgentMsg(ev.text); break;
+    case "say": window.city?.say(ev.text); await addAgentMsg(ev.text); break;
+    case "city_highlight": window.city?.highlight(ev); break;
+    case "route_proposal": feed.append(window.city.propose(ev.proposal)); break;
     case "tool_call": addToolCall(ev); break;
     case "tool_result": fillToolResult(ev); break;
     case "mood": setMood(ev.mood); pop(); say(ev.reason); break;

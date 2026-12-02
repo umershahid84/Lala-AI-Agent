@@ -1,8 +1,13 @@
 # 🤖 AgentPlay — meet Lala, your own playful AI agent (Python)
 
-An autonomous AI agent with a game-like web UI. **Lala** is your personal assistant: give her a
-**mission** and watch her plan a quest, use tools, change her facial expression, roll dice, do maths,
-take notes, award you badges, and level up — all on her own.
+An autonomous AI agent with a game-like web UI. **Lala** is your personal assistant: ask her anything
+or give her an errand, and watch her plan, use tools, change her facial expression, do maths, take notes,
+search the web, award you badges and level up — all on her own.
+
+Lala lives in **Lalaville**, a little animated town on screen. She strolls around the streets, and when
+you ask something like *"find me the cheapest milk in town"*, she checks every store's prices for today,
+puts price tags on the map, and offers driving directions. **You decide**: tap **Let's go** and she drives
+there in her pink car, or **Cancel** and she stays put.
 
 Lala also runs a **$1,000-a-month paper trading account** with real Robinhood prices: she buys and
 sells stocks and options by herself, and the trading desk shows the month's progress and the whole year.
@@ -24,6 +29,23 @@ Open <http://localhost:8000> and launch a mission, or open **📈 Lala's trading
 
 Without Robinhood configured, the trading desk uses a clearly labelled **simulated market**,
 so you can try everything right away.
+
+## 🏙️ Lalaville
+
+| | |
+|---|---|
+| **The town** | A street grid (North/Main/Park/South Street × Oak/Maple/Cedar/Birch/Elm Avenue) with 23 places: 4 grocery stores at different price levels, a superstore, convenience store, gas station, pharmacy, bakery, café, pet shop, hardware, electronics, deli, pizza, and more |
+| **Prices** | ~55 products. Each store has its own price level, prices move a little every day, each store has a 🔥 daily deal (20% off), and things sometimes sell out |
+| **Hours** | Stores open and close by your computer's clock; closed stores are greyed out on the map, and night falls on the town in the evening |
+| **Lala's town tools** | `find_cheapest`, `find_places`, `store_details`, `propose_trip`, `where_am_i` |
+| **Directions** | Shortest route along the streets with turn-by-turn steps ("Turn left onto Cedar Avenue and drive 0.85 mi"), distance and drive/walk time |
+| **Your decision** | Lala only proposes a trip. **Let's go** animates the drive (or walk) and moves her there; **Cancel** keeps her where she is. Either way she's told what you chose with your next message |
+| **Map** | Hover a building for hours and deals; click one to ask Lala about it. "Hide town" collapses the map |
+
+Lalaville's stores and prices are simulated, so they aren't real-world prices. They all live in `city.py`
+(`PLACES`, `PRODUCTS`, `price_for()`), so they could be swapped for real data later (your location,
+a grocery-price API, real maps) without changing the tools or the UI. For real-world questions Lala
+uses web search (the 🌐 Internet switch, on by default).
 
 ## 📈 Lala's paper trading account
 
@@ -82,13 +104,15 @@ browser ──POST /api/mission──▶ app.py ──▶ agent.run_mission()
   function with `@beta_tool`). The SDK's **tool runner** drives the autonomous loop: Claude
   decides which tools to call, the runner executes them and sends results back until Claude is done.
   Each step becomes a small JSON event (`thought`, `tool_call`, `mood`, `plan`, `badge`, …).
+* `city.py` — Lalaville: places, products, daily prices, route finding, directions, and Lala's town tools.
 * `trading.py` — the paper account (fills, monthly reset, yearly roll-up) and Lala's trading tools
   (`get_account`, `get_stock_quotes`, `find_options`, `buy_stock`, `sell_stock`, `buy_option`,
   `sell_option`, `write_journal`, `get_year_report`).
 * `market.py` — market data: Robinhood over MCP (read-only), or the simulated market.
 * `app.py` — FastAPI server: streams events to the browser, serves the trading desk API, and runs a
   background scheduler (month rollover, price refreshes, automatic trading sessions).
-* `static/` — the UI: animated SVG face, confetti, dice, typewriter replies, trading desk and charts.
+* `static/` — the UI: animated SVG face, confetti, dice, typewriter replies, the Lalaville map
+  (`city.js`: canvas town, traffic, Lala walking/driving, price tags, trip cards), trading desk and charts.
 
 ## Add your own tool (the fun part)
 

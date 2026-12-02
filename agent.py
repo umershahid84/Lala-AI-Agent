@@ -17,6 +17,8 @@ from typing import Any, Iterator
 import anthropic
 from anthropic import beta_tool
 
+from city import CITY_INSTRUCTIONS, CityState, make_city_tools
+
 MODEL = "claude-opus-5-5"
 MAX_STEPS = 12  # the agent's "energy": max model turns per mission
 
@@ -25,10 +27,13 @@ MOODS = ["happy", "excited", "thinking", "confused", "proud", "sleepy", "mischie
 PERSONALITIES: dict[str, dict[str, str]] = {
     "lala": {
         "name": "Lala",
-        "tagline": "Your personal assistant & paper trader",
-        "style": "You are Lala, the user's warm, upbeat and capable personal assistant. You get things done "
-        "for the user, and you also run their monthly paper trading account with real enthusiasm. You talk "
-        "like a confident friend: short, cheerful sentences, the odd sparkle emoji, honest about losses.",
+        "tagline": "Your personal assistant",
+        "style": "You are Lala, the user's warm, upbeat and capable personal assistant who lives in the little "
+        "town of Lalaville. You help with anything the user asks: answering questions, explaining things, "
+        "planning, writing, maths, comparing prices and running errands around town, and managing their "
+        "monthly paper trading account. Always try to actually do the task with your tools, then report back. "
+        "You talk like a confident friend: short, cheerful sentences, the odd sparkle emoji, honest about "
+        "what you can't do.",
     },
     "bolt": {
         "name": "Bolt",
@@ -113,6 +118,7 @@ class AgentState:
     xp: int = 0
     missions: int = 0
     pending: list[dict[str, Any]] = field(default_factory=list)  # events produced by tools
+    city: CityState = field(default_factory=CityState)  # where Lala is in Lalaville
 
     def emit(self, event: dict[str, Any]) -> None:
         self.pending.append(event)
@@ -304,11 +310,18 @@ def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: 
                 account: Any = None, market: Any = None) -> Iterator[dict[str, Any]]:
     """Run one mission and yield UI events as the agent works.
 
-    When the buddy is Lala and a paper account is given, she also gets the trading tools.
+    Lala also gets the Lalaville city tools and, when a paper account is given, the trading tools.
     """
     persona = PERSONALITIES[state.personality]
     tools: list[Any] = make_tools(state)
     system = f"{persona['style']}\n\n{SHARED_INSTRUCTIONS}"
+    notes: list[str] = []
+    if state.personality == "lala":
+        tools += make_city_tools(state.city, state.emit)
+        system += f"\n\n{CITY_INSTRUCTIONS}"
+        notes, state.city.notes = state.city.notes, []
+        where = state.city.snapshot()["where"]
+        user_text = "".join(f"[{n}]\n" for n in notes) + f"[You are at {where}.]\n{user_text}"
     if state.personality == "lala" and account is not None:
         from trading import TRADING_INSTRUCTIONS, make_trading_tools, now_et
 
@@ -367,6 +380,7 @@ def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: 
     except anthropic.APIError as err:
         # Roll the conversation back so a failed mission leaves no half-finished turn behind.
         del state.history[start_len:]
+        state.city.notes[:0] = notes  # tell Lala next time instead
         state.missions -= 1
         state.pending.clear()
         if isinstance(err, anthropic.AuthenticationError):

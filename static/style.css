@@ -327,3 +327,39 @@ tr.total td { font-weight: 900; border-top: 1px solid var(--panel-edge); }
   .auto-row select { width: 100%; }
   .tab { padding: 8px 10px; font-size: 13px; }
 }
+
+/* ---------- Lalaville ---------- */
+.city-wrap { flex: none; border-bottom: 1px solid var(--panel-edge); background: #2a5a2a; }
+.city-hud { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: var(--bg2); font-size: 13px; }
+.city-hud #city-where { font-weight: 800; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.city-hud #city-clock { color: var(--muted); }
+.city-hud button { padding: 3px 10px; font-size: 12px; }
+.city-canvas { position: relative; }
+.city-canvas canvas { display: block; touch-action: manipulation; }
+.city-wrap.collapsed .city-canvas { display: none; }
+.city-tip span, .city-tip small { display: block; }
+.feed { min-height: 160px; }
+
+.trip-card {
+  align-self: flex-start; width: min(460px, 95%); background: linear-gradient(135deg, #2c2160, #221a48);
+  border: 1px solid var(--accent); border-radius: 16px; padding: 12px 14px; animation: popIn .4s cubic-bezier(.2,1.5,.5,1);
+  box-shadow: 0 8px 24px #ff7ad933;
+}
+.trip-head { display: flex; gap: 10px; align-items: center; }
+.trip-head .big { font-size: 30px; }
+.trip-head b { display: block; }
+.trip-card ol { margin: 10px 0; padding-left: 22px; font-size: 13px; line-height: 1.6; }
+.trip-card li::marker { color: var(--accent); font-weight: 800; }
+.trip-actions { display: flex; gap: 8px; }
+.trip-actions .go { font-weight: 900; border: none; background: linear-gradient(135deg, #3ddc97, #2bb3ff); color: #08131f; }
+.trip-status { font-weight: 800; font-size: 14px; margin-top: 4px; }
+.trip-card.cancelled { border-color: var(--panel-edge); opacity: .75; }
+.trip-card.accepted { border-color: #3ddc97; }
+
+/* phones & tablets: let the page scroll instead of squeezing the panels into one screen */
+@media (max-width: 1000px) {
+  html, body { height: auto; }
+  .layout { flex: none; }
+  .buddy, .side { overflow: visible; }
+  .chat { height: 92vh; min-height: 560px; }
+}
