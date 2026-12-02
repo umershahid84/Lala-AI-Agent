@@ -30,8 +30,8 @@ CHOSEN_MODEL = os.environ.get("LALA_LOCAL_MODEL", "").strip()   # set by the use
 DEFAULT_MODEL = "qwen3:8b"
 # models that can use tools, best first (matched by name, any size tag)
 # (newer agent-tuned models first; checked against ollama.com's tool-capable list, Dec 2026)
-PREFERRED = ["muse-glimmer", "qwen3.8", "nemotron-3.5-lightning", "mimo-v2.6", "ornith-1.5:9b", "bonsai-2:9b",
-             "bonsai-2", "qwen3:8b", "qwen3:14b", "qwen3", "qwen2.5:7b", "qwen2.5:14b", "qwen2.5", "llama3.1:8b",
+PREFERRED = ["muse-glimmer", "qwen3.8", "nemotron-3.5-lightning", "gemma4:12b", "gemma4", "mimo-v2.6",
+             "ornith-1.5:9b", "qwen3.5:9b", "qwen3.5", "bonsai-2:9b", "bonsai-2", "qwen3:8b", "qwen3:14b", "qwen3", "qwen2.5:7b", "qwen2.5:14b", "qwen2.5", "llama3.1:8b",
              "llama3.1", "mistral-nemo", "mistral-small", "qwen3:4b", "llama3.2:3b", "llama3.2", "mistral"]
 LOCAL_MODEL = CHOSEN_MODEL or DEFAULT_MODEL
 
@@ -39,6 +39,7 @@ LOCAL_MODEL = CHOSEN_MODEL or DEFAULT_MODEL
 def _pick(installed: list[str]) -> str:
     if CHOSEN_MODEL:
         return CHOSEN_MODEL
+    installed = [n for n in installed if not n.endswith("cloud")]  # never pick paid cloud models by ourselves
     for want in PREFERRED:
         for name in installed:
             base = name.removesuffix(":latest")

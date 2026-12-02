@@ -59,10 +59,13 @@ Pick Lala's brain in the top bar:
 **Set up the free brain (one time):**
 1. Install Ollama from [ollama.com/download](https://ollama.com/download) and start it.
 2. Download a model that can use tools (Lala picks the best one you have automatically):
-   - 16 GB RAM: `ollama pull mimo-v2.6` (6.6 GB, tuned for agents)
+   - 16 GB RAM or a 12 GB graphics card: `ollama pull gemma4:12b` (~11 GB; Ollama's own pick for agents),
+     or `ollama pull mimo-v2.6` (6.6 GB, tuned for agents)
+   - Lighter machines: `ollama pull qwen3.5:4b` (~6 GB)
    - 8 GB RAM / older laptop: `ollama pull bonsai-2:9b` (3.2 GB)
    - Graphics card with 24 GB, or 32 GB+ RAM: `ollama pull muse-glimmer` (18 GB, tuned for tool use)
    - Older models such as `qwen3:8b` or `llama3.1:8b` also work. To force a specific one, set `LALA_LOCAL_MODEL`.
+   - `:cloud` models are not free (they use Ollama credits); Lala never picks one unless you set it yourself.
 3. Restart `python app.py` and choose **🏠 Free local model** in the Brain menu (it shows whether Ollama is running).
 
 Small local models are less reliable than Claude at long, multi-step tasks; the app gives them a
