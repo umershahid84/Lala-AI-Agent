@@ -20,7 +20,8 @@ import anthropic
 from anthropic import beta_tool
 
 from city import CITY_INSTRUCTIONS, CityState, make_city_tools
-from memory import Memory, make_memory_tools
+import profiles
+from memory import make_memory_tools, person_memory, shared_memory
 
 MODEL = "claude-opus-5-5"
 MAX_STEPS = 12  # the agent's "energy": max model turns per mission
@@ -113,6 +114,7 @@ def _safe_eval(node: ast.AST) -> float:
 @dataclass
 class AgentState:
     personality: str = "lala"
+    player_id: str = ""  # who Lala is talking to (see profiles.py)
     history: list[Any] = field(default_factory=list)
     mood: str = "happy"
     plan: list[dict[str, Any]] = field(default_factory=list)
@@ -310,14 +312,22 @@ def _blocks_to_events(message: Any) -> Iterator[dict[str, Any]]:
                        "result": f"search error: {getattr(content, 'error_code', 'unknown')}", "error": True}
 
 
-_memory: Memory | None = None
+def make_name_tool(state: AgentState) -> Any:
+    @beta_tool
+    def set_preferred_name(name: str) -> str:
+        """Change what you call the user, when they ask you to ("call me Bhola from now on").
 
+        Args:
+            name: The name they want, e.g. "Bhola".
+        """
+        try:
+            prof = profiles.set_name(state.player_id, name)
+        except ValueError as err:
+            return f"Error: {err}"
+        state.emit({"type": "profile", "name": prof["name"]})
+        return f"From now on you call the user {prof['name']}."
 
-def memory() -> Memory:
-    global _memory
-    if _memory is None:
-        _memory = Memory()
-    return _memory
+    return set_preferred_name
 
 
 TRADING_WORDS = re.compile(r"trad|stock|option|portfolio|invest|account|market|profit|loss|p&l|journal|"
@@ -348,12 +358,14 @@ def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: 
     tools: list[Any] = [t for t in make_tools(state) if not (lean and t.name in LEAN_SKIP)]
     system = f"{persona['style']}\n\n{SHARED_INSTRUCTIONS}"
     notes: list[str] = []
-    mem = memory()
+    mem, shared = person_memory(state.player_id), shared_memory()
     is_lala = state.personality == "lala"
     with_trading = is_lala and account is not None and (trade_session or not lean or TRADING_WORDS.search(user_text))
     if is_lala:
         tools += make_city_tools(state.city, state.emit)
-        tools += make_memory_tools(mem, state.emit, trading=bool(with_trading))
+        tools += make_memory_tools(mem, state.emit, trading=bool(with_trading), shared=shared)
+        if state.player_id:
+            tools.append(make_name_tool(state))
         system += f"\n\n{CITY_INSTRUCTIONS}"
         notes, state.city.notes = state.city.notes, []
         where = state.city.snapshot()["where"]
@@ -363,9 +375,13 @@ def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: 
 
         tools += make_trading_tools(account, market, state.emit)
         system += f"\n\n{TRADING_INSTRUCTIONS}"
-        if mem.trading_block():
-            system += f"\n\n{mem.trading_block()}"
+        if shared.trading_block():
+            system += f"\n\n{shared.trading_block()}"
         user_text = f"[{now_et():%A %d %B %Y, %H:%M} US/Eastern]\n{user_text}"
+    name = profiles.get_name(state.player_id) if state.player_id else None
+    if is_lala and name:
+        system += (f"\n\nThe user wants you to call them {name}. Use the name naturally (greetings, "
+                   "encouragement, now and then), not in every sentence.")
     if is_lala and mem.prompt_block():
         system += f"\n\n{mem.prompt_block()}"
     if web and not lean:

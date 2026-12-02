@@ -108,6 +108,7 @@ async function launch(opts = {}) {
   if (!opts.tradeSession) { $("input").value = ""; autosize(); }
   $("feed").querySelector(".welcome")?.remove();
   addMsg("user", opts.tradeSession ? "▶ Let Lala trade now" : text);
+  window.voice?.missionStarted();
   setBusy(true);
   const typing = addTyping();
 
@@ -139,10 +140,23 @@ async function launch(opts = {}) {
     typing.remove();
     setBusy(false);
     window.deskRefresh?.();
+    window.voice?.missionDone();
   }
 }
 
 window.launchTradeSession = () => launch({ tradeSession: true });
+window.sendMessage = (text) => { $("input").value = text; launch(); };
+window.addLalaLine = (text) => { $("feed").querySelector(".welcome")?.remove(); addAgentMsg(text); };
+window.switchPlayer = async (pid) => {
+  if (pid === state.player_id) return;
+  const snap = await (await fetch(`/api/state?player_id=${pid}`)).json();
+  state.player_id = snap.player_id;
+  localSet("agentplay_id", snap.player_id);
+  $("feed").innerHTML = "";
+  applySnapshot(snap);
+  loadMemory();
+  window.dispatchEvent(new Event("player-ready"));
+};
 window.getPlayerId = () => state.player_id;
 window.setMoodFromCity = (mood, reason) => { setMood(mood); pop(); say(reason); };
 window.toastFromCity = (text) => { toast(text); confetti(); };
@@ -166,7 +180,8 @@ async function handle(ev, typing) {
     case "account": window.deskRefresh?.(); break;
     case "energy": setEnergy(ev.max_steps - ev.step, ev.max_steps); break;
     case "thought": addThought(ev.text); break;
-    case "say": window.city?.say(ev.text); await addAgentMsg(ev.text); break;
+    case "say": window.city?.say(ev.text); window.voice?.speak(ev.text); await addAgentMsg(ev.text); break;
+    case "profile": window.voice?.setName(ev.name); toast(`🙂 Lala will call you ${ev.name}`); break;
     case "city_highlight": window.city?.highlight(ev); break;
     case "route_proposal": feed.append(window.city.propose(ev.proposal)); break;
     case "tool_call": addToolCall(ev); break;
@@ -309,7 +324,7 @@ function addFeedback(turnId) {
     bar.querySelectorAll("button").forEach((b) => (b.disabled = true));
     try {
       const res = await fetch("/api/feedback", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ turn_id: turnId, rating, comment }) });
+        body: JSON.stringify({ player_id: state.player_id, turn_id: turnId, rating, comment }) });
       const body = await res.json();
       bar.innerHTML = rating === "up" ? "<span>Thanks! 💙</span>" : "<span>Got it, Lala will do better.</span>";
       if (body.lesson) { toast(`📚 Lala learned: ${body.lesson}`); }
@@ -328,7 +343,7 @@ function addFeedback(turnId) {
 }
 
 async function loadMemory() {
-  try { renderMemory(await (await fetch("/api/memory")).json()); } catch {}
+  try { renderMemory(await (await fetch(`/api/memory?player_id=${state.player_id}`)).json()); } catch {}
 }
 
 function renderMemory(m) {
@@ -348,7 +363,7 @@ function renderMemory(m) {
       row.innerHTML = `<span></span><button title="Forget this">✕</button>`;
       row.querySelector("span").textContent = item.text;
       row.querySelector("button").onclick = async () => {
-        renderMemory(await (await fetch(`/api/memory/${kind}/${i}`, { method: "DELETE" })).json());
+        renderMemory(await (await fetch(`/api/memory/${kind}/${i}?player_id=${state.player_id}`, { method: "DELETE" })).json());
       };
       g.append(row);
     });

@@ -31,6 +31,22 @@ Open <http://localhost:8000> and launch a mission, or open **📈 Lala's trading
 Without Robinhood configured, the trading desk uses a clearly labelled **simulated market**,
 so you can try everything right away.
 
+## 🗣️ Talking with Lala (voice & names)
+
+- **Every startup** shows who uses Lala ("🙂 I'm Bhola", "➕ Someone new"). Pick yourself and Lala says
+  out loud: **"Hello Bhola! How may I help you?"**
+- **New people** are asked *"How would you like me to address you?"*. Say it ("call me Bhola") or type it,
+  then confirm. Each person gets their own name and their own memory; the trading account is shared.
+  Change your name any time by telling Lala ("call me Captain from now on"), or use **switch** under his avatar.
+- **🎤 Talk mode (hands-free):** tap the mic, speak, and Lala answers out loud, then listens again.
+  Say **"yes" / "let's go"** or **"no" / "cancel"** to answer a trip card, and **"stop listening"** to end.
+  Tap the mic while he's talking to interrupt him.
+- **His voice:** pick any voice installed on your computer under his avatar (he picks a male English voice
+  by default), or untick **🔊 Speak** to keep him quiet.
+- Voice uses the browser's built-in speech: listening works in **Chrome, Edge and Safari** (not Firefox).
+  In Chrome, speech recognition is done by Google's online service. Lala's speaking voice runs on your
+  computer. Browsers only let a page talk after you click, which is why startup asks you to tap your name.
+
 ## 🧠 Two brains, and a Lala who keeps learning
 
 Pick Lala's brain in the top bar:
@@ -149,7 +165,8 @@ browser ──POST /api/mission──▶ app.py ──▶ agent.run_mission()
   decides which tools to call, the runner executes them and sends results back until Claude is done.
   Each step becomes a small JSON event (`thought`, `tool_call`, `mood`, `plan`, `badge`, …).
 * `local_brain.py` — the free brain: the same agent loop over a local model in Ollama.
-* `memory.py` — long-term memory (facts, feedback lessons, trading lessons), ratings and the training log.
+* `profiles.py` — the people who use Lala and what each wants to be called.
+* `memory.py` — long-term memory (facts and feedback lessons per person, shared trading lessons), ratings and the training log.
 * `export_training.py` — turns rated conversations into a fine-tuning dataset.
 * `city.py` — Lalaville: places, products, daily prices, route finding, directions, and Lala's town tools.
 * `trading.py` — the paper account (fills, monthly reset, yearly roll-up) and Lala's trading tools
@@ -159,7 +176,7 @@ browser ──POST /api/mission──▶ app.py ──▶ agent.run_mission()
 * `app.py` — FastAPI server: streams events to the browser, serves the trading desk API, and runs a
   background scheduler (month rollover, price refreshes, automatic trading sessions).
 * `static/` — the UI: animated SVG face, confetti, dice, typewriter replies, the Lalaville map
-  (`city.js`: canvas town, traffic, Lala walking/driving, price tags, trip cards), trading desk and charts.
+  (`voice.js`: startup greeting, names, speech in and out; `city.js`: canvas town, traffic, Lala walking/driving, price tags, trip cards), trading desk and charts.
 
 ## Add your own tool (the fun part)
 

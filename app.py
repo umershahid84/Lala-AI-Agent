@@ -20,7 +20,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 import local_brain
-from agent import PERSONALITIES, AgentState, memory, run_mission
+import profiles
+from agent import PERSONALITIES, AgentState, run_mission
+from memory import memory_view, person_memory
 from city import city_layout
 from market import MarketError, build_market
 from trading import PaperAccount, market_open
@@ -105,7 +107,9 @@ app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 def player(pid: str) -> AgentState:
     with _lock:
-        return _players.setdefault(pid, AgentState())
+        if pid not in _players:
+            _players[pid] = AgentState(player_id=pid if profiles.valid_pid(pid) else "")
+        return _players[pid]
 
 
 class MissionRequest(BaseModel):
@@ -130,6 +134,7 @@ class TradingSettings(BaseModel):
 
 
 class Feedback(BaseModel):
+    player_id: str = ""
     turn_id: str
     rating: str
     comment: str = ""
@@ -147,8 +152,8 @@ def personalities() -> dict:
 
 @app.get("/api/state")
 def get_state(player_id: str | None = None) -> dict:
-    pid = player_id or uuid.uuid4().hex
-    return {"player_id": pid, **player(pid).snapshot()}
+    pid = player_id if profiles.valid_pid(player_id or "") else uuid.uuid4().hex
+    return {"player_id": pid, "user_name": profiles.get_name(pid), **player(pid).snapshot()}
 
 
 @app.post("/api/reset")
@@ -157,7 +162,7 @@ def reset(req: ResetRequest) -> dict:
         raise HTTPException(400, "unknown personality")
     old = player(req.player_id)
     fresh = AgentState(personality=req.personality, xp=old.xp, badges=old.badges, missions=old.missions,
-                       city=old.city)
+                       city=old.city, player_id=old.player_id)
     with _lock:
         _players[req.player_id] = fresh
     return fresh.snapshot()
@@ -214,26 +219,63 @@ def brains() -> dict:
     return {"claude": {"model": "claude-opus-5-5"}, "local": local_brain.status()}
 
 
+def _pid(player_id: str) -> str:
+    return player_id if profiles.valid_pid(player_id) else ""
+
+
 @app.get("/api/memory")
-def get_memory() -> dict:
-    return memory().view()
+def get_memory(player_id: str = "") -> dict:
+    return memory_view(_pid(player_id))
 
 
 @app.delete("/api/memory/{kind}/{index}")
-def forget(kind: str, index: int) -> dict:
-    mem = memory()
+def forget(kind: str, index: int, player_id: str = "") -> dict:
+    from memory import shared_memory
+
+    mem = shared_memory() if kind == "trading" else person_memory(_pid(player_id))
     if kind not in ("facts", "lessons", "trading") or not 0 <= index < len(mem.data[kind]):
         raise HTTPException(404, "no such memory")
     mem.remove(kind, index)
-    return mem.view()
+    return memory_view(_pid(player_id))
 
 
 @app.post("/api/feedback")
 def feedback(req: Feedback) -> dict:
     if req.rating not in ("up", "down"):
         raise HTTPException(400, "rating must be up or down")
-    lesson = memory().rate(req.turn_id, req.rating, req.comment[:500])
-    return {"lesson": lesson, "memory": memory().view()}
+    lesson = person_memory(_pid(req.player_id)).rate(req.turn_id, req.rating, req.comment[:500])
+    return {"lesson": lesson, "memory": memory_view(_pid(req.player_id))}
+
+
+# ---------------------------------------------------------------------------
+# People: who's talking to Lala and what to call them
+# ---------------------------------------------------------------------------
+class ProfileRequest(BaseModel):
+    player_id: str = ""
+    name: str
+
+
+@app.get("/api/profiles")
+def get_profiles() -> dict:
+    return {"profiles": profiles.list_profiles()}
+
+
+@app.post("/api/profile")
+def save_profile(req: ProfileRequest) -> dict:
+    pid = req.player_id if profiles.valid_pid(req.player_id) else uuid.uuid4().hex
+    try:
+        prof = profiles.set_name(pid, req.name)
+    except ValueError as err:
+        raise HTTPException(400, str(err)) from err
+    player(pid).player_id = pid
+    return prof
+
+
+@app.post("/api/profile/{player_id}/seen")
+def seen(player_id: str) -> dict:
+    if profiles.valid_pid(player_id):
+        profiles.touch(player_id)
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------------------

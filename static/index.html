@@ -62,6 +62,11 @@
         <div id="speech" class="speech hidden"></div>
       </div>
       <h2 id="buddy-name">Lala</h2>
+      <div class="who-line">🗣️ Talking with <b id="user-name">you</b> · <a href="#" id="switch-user">switch</a></div>
+      <div class="voice-row">
+        <label title="Lala reads his answers out loud"><input type="checkbox" id="speak-on" checked> 🔊 Speak</label>
+        <select id="voice-select" aria-label="Lala's voice" title="Lala's voice"></select>
+      </div>
       <div class="mood-label">Mood: <b id="mood-text">happy</b></div>
 
       <div class="meter">
@@ -103,9 +108,11 @@
                answer questions, plan your day&hellip; or open the <b>trading desk</b> to see your paper account.</p>
           </div>
         </div>
+        <div id="talk-status" class="talk-status hidden"></div>
         <div id="chips" class="chips"></div>
         <form id="composer" class="composer">
           <textarea id="input" rows="1" placeholder="e.g. Lala, find me the cheapest milk in town" autocomplete="off"></textarea>
+          <button id="mic" class="mic" type="button" title="Talk to Lala">🎤</button>
           <button id="send" type="submit">Launch 🚀</button>
         </form>
       </div>
@@ -194,8 +201,28 @@
   </main>
 
   <div id="toast" class="toast hidden"></div>
+
+  <!-- startup: who's here, and what should Lala call them? -->
+  <div id="hello" class="hello hidden" role="dialog" aria-modal="true" aria-labelledby="hello-title">
+    <div class="hello-card">
+      <div class="hello-face">🧢</div>
+      <h1 id="hello-title">Hi, I'm Lala! 👋</h1>
+      <p id="hello-text">Who's here today?</p>
+      <div id="hello-people" class="hello-people"></div>
+      <button id="hello-start" class="hello-start hidden" type="button">👋 Meet Lala</button>
+      <form id="hello-name" class="hello-name hidden">
+        <div class="hello-row">
+          <input id="hello-input" maxlength="40" placeholder="Type a name, or tap 🎤 and say it" autocomplete="off">
+          <button id="hello-mic" type="button" title="Say your name">🎤</button>
+        </div>
+        <button id="hello-confirm" type="submit">That's me ✓</button>
+      </form>
+      <label class="hello-voice"><input type="checkbox" id="hello-talk" checked> 🗣️ Talk with voice (hands-free)</label>
+    </div>
+  </div>
   <script src="/static/app.js"></script>
   <script src="/static/desk.js"></script>
   <script src="/static/city.js"></script>
+  <script src="/static/voice.js"></script>
 </body>
 </html>

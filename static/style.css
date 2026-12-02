@@ -381,3 +381,41 @@ tr.total td { font-weight: 900; border-top: 1px solid var(--panel-edge); }
 .mem-item span { flex: 1; }
 .mem-item button { padding: 0 6px; font-size: 11px; background: transparent; border: none; color: var(--muted); }
 .mem-item button:hover { color: var(--red); }
+
+/* ---------- voice & names ---------- */
+.who-line { text-align: center; font-size: 13px; color: var(--muted); margin: -8px 0 6px; }
+.who-line b { color: var(--text); }
+.who-line a { color: var(--accent2); }
+.voice-row { display: flex; gap: 8px; align-items: center; justify-content: center; font-size: 12px; color: var(--muted); margin-bottom: 12px; }
+.voice-row label { display: flex; gap: 4px; align-items: center; white-space: nowrap; cursor: pointer; }
+.voice-row select { max-width: 150px; font-size: 12px; padding: 3px 6px; }
+.composer .mic { padding: 0 14px; font-size: 20px; background: var(--bg2); box-shadow: none; }
+.composer .mic.on { border-color: var(--accent2); }
+.composer .mic.listening { background: #ff4d6d; border-color: #ff4d6d; animation: micPulse 1s ease-in-out infinite; }
+.composer .mic.speaking { background: var(--accent2); color: var(--bg); }
+@keyframes micPulse { 50% { box-shadow: 0 0 0 8px #ff4d6d33; } }
+.talk-status { align-self: center; margin: 0 16px 6px; font-size: 12px; font-weight: 800; color: var(--accent2); text-align: center; }
+
+.hello { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px;
+  background: radial-gradient(800px 500px at 50% 30%, #3b2a7aee, #120f24f5); backdrop-filter: blur(6px); }
+.hello-card { width: min(440px, 100%); background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 24px;
+  padding: 28px 24px; text-align: center; box-shadow: 0 20px 60px #0009; animation: popIn .45s cubic-bezier(.2,1.5,.5,1); }
+.hello-face { font-size: 64px; animation: bob 3s ease-in-out infinite; }
+.hello-card h1 { margin: 6px 0 4px; font-size: 26px; }
+.hello-card p { color: var(--muted); margin: 0 0 18px; }
+.hello-people { display: flex; flex-direction: column; gap: 10px; }
+.person { display: flex; align-items: center; gap: 12px; padding: 12px 16px; font-size: 17px; text-align: left;
+  border-radius: 16px; background: var(--bg2); }
+.person span { font-size: 24px; }
+.person:first-child:not(.new) { border-color: var(--accent2); box-shadow: 0 6px 20px #7af0ff22; }
+.person.new { background: transparent; border-style: dashed; color: var(--muted); }
+.hello-start, #hello-confirm { width: 100%; padding: 14px; font-size: 17px; font-weight: 900; border: none;
+  background: linear-gradient(135deg, var(--accent), #9b5cff); box-shadow: 0 6px 20px #ff7ad955; }
+#hello-confirm.pulse { animation: micPulse 1.2s ease-in-out 3; }
+.hello-name { display: flex; flex-direction: column; gap: 10px; }
+.hello-row { display: flex; gap: 8px; }
+.hello-row input { flex: 1; min-width: 0; font: inherit; font-size: 18px; padding: 12px 14px; color: var(--text);
+  background: #0d0b1d; border: 1px solid var(--panel-edge); border-radius: 14px; outline: none; }
+.hello-row input:focus { border-color: var(--accent); }
+.hello-row button { font-size: 20px; padding: 0 14px; }
+.hello-voice { display: flex; gap: 8px; align-items: center; justify-content: center; margin-top: 16px; font-size: 13px; color: var(--muted); cursor: pointer; }

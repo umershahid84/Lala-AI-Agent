@@ -18,6 +18,7 @@
   let route = null;         // { path, status: "pending" | "active", dest }
   let speech = null;        // { text, until }
   let clock = 0;            // simulation time in seconds
+  let running = false;      // animation loop started
 
   const lala = { x: 3, y: 1, mode: "idle", path: [], seg: 0, t: 0, dir: [1, 0], home: [3, 1], speed: 0, onArrive: null };
   const vehicles = [];
@@ -49,7 +50,7 @@
     if (city.pending) route = { path: city.pending.path, status: "pending", dest: city.pending.dest };
     if (!vehicles.length) spawnTraffic();
     resize();
-    requestAnimationFrame(frame);
+    if (!running) { running = true; requestAnimationFrame(frame); }
   }
   window.addEventListener("player-ready", load);
   setInterval(async () => {  // keep open/closed signs fresh

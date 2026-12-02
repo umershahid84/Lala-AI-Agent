@@ -1,10 +1,11 @@
 """Lala's long-term memory: how he keeps getting better without retraining a model.
 
 * Facts      - things about the user that Lala saves with the `remember` tool
-               ("prefers walking", "is vegetarian").
+               ("prefers walking", "is vegetarian").            (per person)
 * Lessons    - what the user taught him with a thumbs-down and a note
-               ("also tell me the walking time").
+               ("also tell me the walking time").               (per person)
 * Trading    - lessons Lala writes himself when he reviews each month's results.
+               (shared: there is one paper account)
 
 All of it is added to his instructions before every conversation, so the
 next answer is better than the last, with Claude or with a free local model.
@@ -27,16 +28,18 @@ from anthropic import beta_tool
 
 from market import DATA_DIR
 
-MEMORY_FILE = DATA_DIR / "lala_memory.json"
+MEMORY_FILE = DATA_DIR / "lala_memory.json"      # shared: trading lessons
+PEOPLE_DIR = DATA_DIR / "people"                  # one memory file per person
 TRAINING_DIR = DATA_DIR / "training"
 LIMITS = {"facts": 40, "lessons": 30, "trading": 20}
 
 
 class Memory:
-    def __init__(self) -> None:
+    def __init__(self, path=MEMORY_FILE) -> None:
+        self.path = path
         self.lock = threading.RLock()
         try:
-            self.data = json.loads(MEMORY_FILE.read_text())
+            self.data = json.loads(path.read_text())
         except (OSError, ValueError):
             self.data = {}
         for kind in LIMITS:
@@ -45,10 +48,10 @@ class Memory:
 
     def save(self) -> None:
         with self.lock:
-            DATA_DIR.mkdir(exist_ok=True)
-            tmp = MEMORY_FILE.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self.data, indent=1))
-            tmp.replace(MEMORY_FILE)
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self.data, indent=1, ensure_ascii=False))
+            tmp.replace(self.path)
 
     def add(self, kind: str, text: str, source: str = "lala") -> dict:
         text = " ".join(text.split())[:300]
@@ -116,7 +119,36 @@ class Memory:
         return None
 
 
-def make_memory_tools(memory: Memory, emit, trading: bool = False) -> list[Any]:
+_people: dict[str, Memory] = {}
+_shared: Memory | None = None
+_cache_lock = threading.Lock()
+
+
+def shared_memory() -> Memory:
+    global _shared
+    with _cache_lock:
+        if _shared is None:
+            _shared = Memory(MEMORY_FILE)
+        return _shared
+
+
+def person_memory(player_id: str) -> Memory:
+    """Facts and feedback lessons for one person (falls back to the shared file without an id)."""
+    if not player_id:
+        return shared_memory()
+    with _cache_lock:
+        if player_id not in _people:
+            _people[player_id] = Memory(PEOPLE_DIR / f"{player_id}.json")
+        return _people[player_id]
+
+
+def memory_view(player_id: str) -> dict:
+    person, shared = person_memory(player_id), shared_memory()
+    return {"facts": person.data["facts"], "lessons": person.data["lessons"], "trading": shared.data["trading"],
+            "ratings": person.data["ratings"]}
+
+
+def make_memory_tools(memory: Memory, emit, trading: bool = False, shared: Memory | None = None) -> list[Any]:
     @beta_tool
     def remember(fact: str) -> str:
         """Save a lasting fact about the user or their preferences to your long-term memory, e.g.
@@ -138,7 +170,7 @@ def make_memory_tools(memory: Memory, emit, trading: bool = False) -> list[Any]:
             Args:
                 lesson: One short, specific, actionable sentence.
             """
-            item = memory.add("trading", lesson)
+            item = (shared or memory).add("trading", lesson)
             emit({"type": "memory", "kind": "trading", "text": item["text"]})
             return "Trading lesson saved."
 

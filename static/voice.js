@@ -1,0 +1,310 @@
+// Lala's voice: the startup greeting, asking new people what to call them, speaking his replies
+// out loud, and hands-free talk mode (listen -> send -> speak -> listen again).
+// Uses the browser's built-in speech: speechSynthesis (every modern browser) and
+// SpeechRecognition (Chrome, Edge, Safari).
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const synth = window.speechSynthesis;
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  };
+
+  let talk = false;          // hands-free conversation mode
+  let listening = false;
+  let rec = null;
+  let pending = 0;           // utterances still queued
+  let missionRunning = false;
+  let voice = null;
+  let userName = null;
+  let onceHeard = null;      // one-shot listener (asking for a name)
+  let shownWelcome = false;
+
+  // ------------------------------------------------------------ choosing his voice
+  const MALE = /\b(male|man|david|mark|guy|daniel|alex|fred|aaron|arthur|thomas|tom|ryan|christopher|eric|andrew|brian|george|james|matthew|liam|oliver|reed|rishi|ravi|prabhat|aditya)\b/i;
+  const FEMALE = /\b(female|woman|zira|samantha|victoria|karen|moira|tessa|susan|hazel|aria|jenny|libby|sonia|natasha|fiona|serena|ava|allison|emma|joanna|salli|kimberly|ivy|kendra|veena|catherine|heera|kalpana|neerja|swara)\b/i;
+  function englishVoices() {
+    const all = synth ? synth.getVoices() : [];
+    const en = all.filter((v) => /^en/i.test(v.lang));
+    return en.length ? en : all;
+  }
+  function scoreVoice(v) {
+    let s = 0;
+    if (MALE.test(v.name)) s += 10;
+    if (FEMALE.test(v.name)) s -= 10;
+    if (/natural|neural|online|google/i.test(v.name)) s += 3;   // nicer-sounding voices
+    if (v.lang === (navigator.language || "en-US")) s += 2;
+    return s;
+  }
+  function loadVoices() {
+    const list = englishVoices();
+    const sel = $("voice-select");
+    if (!sel) return;
+    sel.classList.toggle("hidden", !list.length);  // no system voices installed
+    if (!list.length) return;
+    const saved = store.get("lala_voice");
+    voice = list.find((v) => v.name === saved) || [...list].sort((a, b) => scoreVoice(b) - scoreVoice(a))[0];
+    sel.innerHTML = list.map((v) => `<option ${v === voice ? "selected" : ""}>${v.name.replace(/</g, "")}</option>`).join("");
+  }
+  if (synth) { loadVoices(); synth.onvoiceschanged = loadVoices; }
+  $("voice-select")?.addEventListener("change", (e) => {
+    voice = englishVoices().find((v) => v.name === e.target.value) || voice;
+    store.set("lala_voice", voice?.name || "");
+    speak("Hi! This is how I sound now.");
+  });
+  const speakOn = () => $("speak-on")?.checked !== false;
+  $("speak-on")?.addEventListener("change", (e) => { store.set("lala_speak", e.target.checked ? "1" : "0"); if (!e.target.checked) stopSpeaking(); });
+  if (store.get("lala_speak") === "0" && $("speak-on")) $("speak-on").checked = false;
+
+  // ------------------------------------------------------------ speaking
+  function clean(text) {
+    return String(text)
+      .replace(/```[\s\S]*?```/g, " ")
+      .replace(/https?:\/\/\S+/g, "a link")
+      .replace(/[*_`#>~|]/g, "")
+      .replace(/\[(.*?)\]\(.*?\)/g, "$1")
+      .replace(/\p{Extended_Pictographic}|️|‍/gu, "")
+      .replace(/^\s*[-•]\s+/gm, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+  function chunks(text) {
+    // short pieces: some browsers stop long utterances half-way
+    const parts = text.match(/[^.!?]+[.!?]*/g) || [text];
+    const out = [];
+    for (const p of parts) {
+      const last = out[out.length - 1];
+      if (last && (last + p).length < 180) out[out.length - 1] = last + p; else out.push(p.trim());
+    }
+    return out.filter(Boolean);
+  }
+  function speak(text, onDone) {
+    const t = clean(text);
+    if (!synth || !speakOn() || !t) { onDone?.(); afterSpeech(); return; }
+    stopListening();
+    const parts = chunks(t);
+    for (const [i, piece] of parts.entries()) {
+      const u = new SpeechSynthesisUtterance(piece);
+      if (voice) { u.voice = voice; u.lang = voice.lang; }
+      u.rate = 1.03; u.pitch = 0.95;
+      pending++;
+      setUi();
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true; clearTimeout(timer);
+        pending = Math.max(0, pending - 1);
+        if (i === parts.length - 1) onDone?.();
+        if (!pending) afterSpeech();
+        setUi();
+      };
+      // safety net: some speech engines never report "end"
+      const timer = setTimeout(finish, piece.length * 95 + 4000);
+      u.onend = finish; u.onerror = finish;
+      synth.speak(u);
+    }
+  }
+  function stopSpeaking() {
+    if (synth) synth.cancel();
+    pending = 0;
+    setUi();
+  }
+  function afterSpeech() {
+    if (talk && !missionRunning && !pending) setTimeout(() => { if (talk && !pending && !missionRunning) startListening(); }, 250);
+  }
+
+  // ------------------------------------------------------------ listening
+  function startListening(oneShot) {
+    if (!SR) { window.toastFromCity?.("Voice input works in Chrome, Edge or Safari."); talk = false; setUi(); return; }
+    if (listening) return;
+    if (oneShot) onceHeard = oneShot;
+    rec = new SR();
+    rec.lang = navigator.language || "en-US";
+    rec.interimResults = true;
+    rec.continuous = false;
+    const target = onceHeard ? $("hello-input") : $("input");
+    rec.onresult = (e) => {
+      let text = "";
+      let final = false;
+      for (const r of e.results) { text += r[0].transcript; final = final || r.isFinal; }
+      target.value = text;
+      if (final) heard(text.trim());
+    };
+    rec.onerror = (e) => {
+      listening = false;
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+        talk = false; onceHeard = null;
+        window.toastFromCity?.("🎤 Microphone blocked: allow it in the browser's address bar.");
+      }
+      setUi();
+    };
+    rec.onend = () => {
+      listening = false;
+      setUi();
+      if (talk && !missionRunning && !pending && !onceHeard) setTimeout(() => talk && !listening && !pending && !missionRunning && startListening(), 400);
+    };
+    try { rec.start(); listening = true; } catch { listening = false; }
+    setUi();
+  }
+  function stopListening() {
+    if (rec && listening) { try { rec.abort(); } catch {} }
+    listening = false;
+    setUi();
+  }
+
+  function heard(text) {
+    if (!text) return;
+    if (onceHeard) { const cb = onceHeard; onceHeard = null; stopListening(); cb(text); return; }
+    stopListening();
+    const lower = text.toLowerCase().replace(/[.!?,]/g, "").trim();
+    if (/^(stop listening|stop talking|goodbye|bye|that's all|thats all)\b/.test(lower)) {
+      talk = false; setUi();
+      $("input").value = "";
+      speak(`Okay${userName ? ", " + userName : ""}! Tap the microphone when you want to talk again.`);
+      return;
+    }
+    const card = [...document.querySelectorAll(".trip-card")].pop();
+    const go = card?.querySelector(".go:not([disabled])");
+    if (go && /^(yes|yeah|yep|sure|ok|okay|let's go|lets go|go|drive|take me there)\b/.test(lower)) {
+      $("input").value = ""; go.click(); return;
+    }
+    if (go && /^(no|nope|cancel|don't|dont|never mind|nevermind)\b/.test(lower)) {
+      $("input").value = ""; card.querySelector(".cancel").click(); speak("No problem, we'll stay here."); return;
+    }
+    window.sendMessage(text);
+  }
+
+  // ------------------------------------------------------------ mic button & UI state
+  function setUi() {
+    const mic = $("mic");
+    if (!mic) return;
+    mic.classList.toggle("listening", listening);
+    mic.classList.toggle("speaking", pending > 0);
+    mic.classList.toggle("on", talk);
+    mic.textContent = listening ? "👂" : pending > 0 ? "🔊" : "🎤";
+    mic.title = listening ? "Listening… tap to stop" : pending > 0 ? "Lala is talking: tap to interrupt" :
+      talk ? "Talk mode on: tap to turn off" : "Talk to Lala";
+    const status = $("talk-status");
+    if (status) {
+      status.textContent = listening ? "Listening…" : pending > 0 ? "Lala is speaking…" : talk ? (missionRunning ? "Lala is thinking…" : "Talk mode on") : "";
+      status.classList.toggle("hidden", !status.textContent);
+    }
+  }
+  $("mic")?.addEventListener("click", () => {
+    if (pending > 0) { stopSpeaking(); talk = true; startListening(); return; }   // interrupt him
+    if (listening || talk) { talk = false; stopListening(); setUi(); return; }
+    talk = true; startListening();
+  });
+  if (!SR) { const m = $("mic"); if (m) m.title = "Voice input works in Chrome, Edge or Safari"; }
+
+  // ------------------------------------------------------------ welcome & names
+  async function showWelcome() {
+    const box = $("hello");
+    box.classList.remove("hidden");
+    $("hello-name").classList.add("hidden");
+    $("hello-start").classList.add("hidden");
+    $("hello-talk").checked = store.get("lala_talk") !== "0" && !!SR;
+    if (!SR) $("hello-talk").parentElement.classList.add("hidden");
+    const { profiles } = await (await fetch("/api/profiles")).json();
+    const people = $("hello-people");
+    people.innerHTML = "";
+    if (!profiles.length) {
+      $("hello-title").textContent = "Hi, I'm Lala! 👋";
+      $("hello-text").textContent = "Your personal assistant. Tap below to meet me.";
+      $("hello-start").classList.remove("hidden");
+      $("hello-start").onclick = () => askName(window.getPlayerId());
+      return;
+    }
+    $("hello-title").textContent = "Welcome back! 👋";
+    $("hello-text").textContent = "Who's with Lala today?";
+    const current = window.getPlayerId();
+    const ordered = [...profiles].sort((a, b) => (b.player_id === current) - (a.player_id === current));
+    for (const p of ordered) {
+      const b = document.createElement("button");
+      b.className = "person";
+      b.innerHTML = `<span>🙂</span><b></b>`;
+      b.querySelector("b").textContent = `I'm ${p.name}`;
+      b.onclick = () => choose(p.player_id, p.name);
+      people.append(b);
+    }
+    const add = document.createElement("button");
+    add.className = "person new";
+    add.innerHTML = "<span>➕</span><b>Someone new</b>";
+    add.onclick = () => askName(profiles.some((p) => p.player_id === current) ? "" : current);
+    people.append(add);
+  }
+
+  function askName(pid) {
+    store.set("lala_talk", $("hello-talk").checked ? "1" : "0");
+    $("hello-people").innerHTML = "";
+    $("hello-start").classList.add("hidden");
+    $("hello-title").textContent = "Hi, I'm Lala! 👋";
+    $("hello-text").textContent = "How would you like me to address you?";
+    const form = $("hello-name");
+    form.classList.remove("hidden");
+    form.dataset.pid = pid || "";
+    $("hello-input").value = "";
+    $("hello-input").focus();
+    speak("Hi, I'm Lala! How would you like me to address you?", () => {
+      if ($("hello-talk").checked && SR) startListening(gotSpokenName);
+    });
+  }
+
+  function gotSpokenName(text) {
+    const name = cleanName(text);
+    $("hello-input").value = name;
+    $("hello-confirm").classList.add("pulse");
+    speak(`Did I get that right? ${name}. Tap "That's me", or fix the spelling.`);
+  }
+  const cleanName = (raw) => raw.replace(/^(please\s+|you can\s+|just\s+)*(call me|my name is|my name's|i am|i'm|it's|it is)\s+/i, "")
+    .replace(/[.!?,"]/g, "").trim().split(/\s+/).slice(0, 3).map((w) => w[0]?.toUpperCase() + w.slice(1)).join(" ");
+
+  $("hello-mic")?.addEventListener("click", () => { stopSpeaking(); startListening(gotSpokenName); });
+  $("hello-name")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = cleanName($("hello-input").value);
+    if (!name) { $("hello-input").focus(); return; }
+    try {
+      const res = await fetch("/api/profile", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ player_id: e.target.dataset.pid || "", name }) });
+      const prof = await res.json();
+      if (!res.ok) throw new Error(prof.detail);
+      await choose(prof.player_id, prof.name, true);
+    } catch (err) { $("hello-text").textContent = "⚠️ " + err.message; }
+  });
+
+  async function choose(pid, name, isNew = false) {
+    store.set("lala_talk", $("hello-talk").checked ? "1" : "0");
+    $("hello").classList.add("hidden");
+    stopListening();
+    await window.switchPlayer(pid);
+    setName(name);
+    fetch(`/api/profile/${pid}/seen`, { method: "POST" }).catch(() => {});
+    greet(isNew);
+  }
+
+  function greet(isNew) {
+    const text = isNew ? `Nice to meet you, ${userName}! How may I help you?` : `Hello ${userName}! How may I help you?`;
+    window.addLalaLine?.(text);
+    talk = $("hello-talk").checked && !!SR;
+    setUi();
+    speak(text);
+  }
+
+  function setName(name) {
+    userName = name;
+    const el = $("user-name");
+    if (el) el.textContent = name || "you";
+  }
+  $("switch-user")?.addEventListener("click", (e) => { e.preventDefault(); talk = false; stopListening(); stopSpeaking(); showWelcome(); });
+
+  window.addEventListener("player-ready", () => { if (!shownWelcome) { shownWelcome = true; showWelcome(); } });
+
+  window.voice = {
+    speak,
+    missionStarted() { missionRunning = true; stopListening(); setUi(); },
+    missionDone() { missionRunning = false; setUi(); afterSpeech(); },
+    setName(name) { setName(name); },
+  };
+})();
