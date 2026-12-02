@@ -1,8 +1,8 @@
 // AgentPlay front end: streams agent events and animates them.
 const $ = (id) => document.getElementById(id);
 
-const HATS = { bolt: "", captain: "🏴‍☠️", merlin: "🧙", hoot: "🎓" };
-const FACE_COLORS = { bolt: "#7af0ff", captain: "#ffd166", merlin: "#c79bff", hoot: "#9cf29c" };
+const HATS = { lala: "🎀", bolt: "", captain: "🏴‍☠️", merlin: "🧙", hoot: "🎓" };
+const FACE_COLORS = { lala: "#ff9ee6", bolt: "#7af0ff", captain: "#ffd166", merlin: "#c79bff", hoot: "#9cf29c" };
 // mouth path + eye height per mood (set as SVG attributes so every browser animates them)
 const FACES = {
   happy:       { mouth: "M80 120 Q100 136 120 120", eye: 13, fill: false },
@@ -17,9 +17,12 @@ const FACES = {
 const TOOL_ICONS = {
   set_mood: "🎭", set_plan: "🗺️", complete_step: "✅", roll_dice: "🎲", random_pick: "🎩",
   calculate: "🧮", save_note: "📝", read_notes: "📖", award_badge: "🏅", get_current_time: "⏰",
-  web_search: "🌐",
+  web_search: "🌐", get_account: "💼", get_stock_quotes: "📊", find_options: "🔍", buy_stock: "🟢",
+  sell_stock: "🔴", buy_option: "🎟️", sell_option: "💸", write_journal: "📔", get_year_report: "📅",
 };
 const MISSIONS = [
+  "💼 Lala, how is my paper portfolio doing this month?",
+  "📅 Give me a report on this year's results so far",
   "🎲 Plan a game night for 5 friends, and use dice to pick the games",
   "🧮 If I save $7.50 a day, how long until I can buy a $1,299 laptop? Make a savings plan",
   "📝 Invent a new board game with rules, and save the rules as notes",
@@ -28,7 +31,7 @@ const MISSIONS = [
   "✨ Surprise me with a mini adventure story where dice decide what happens",
 ];
 
-let state = { player_id: localGet("agentplay_id"), personality: "bolt", name: "Bolt", level: 1 };
+let state = { player_id: localGet("agentplay_id"), personality: "lala", name: "Lala", level: 1, speaker: "Lala" };
 let busy = false;
 let speechTimer;
 
@@ -63,7 +66,7 @@ async function init() {
 }
 
 function applySnapshot(s) {
-  state.personality = s.personality; state.name = s.name;
+  state.personality = s.personality; state.name = s.name; state.speaker = s.name;
   $("personality").value = s.personality;
   $("buddy-name").textContent = s.name;
   $("hat").textContent = HATS[s.personality] || "";
@@ -88,19 +91,20 @@ async function resetChat(personality) {
 function autosize() { const t = $("input"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 160) + "px"; }
 
 // ---------------------------------------------------------------- mission
-async function launch() {
-  const text = $("input").value.trim();
-  if (!text || busy) return;
-  $("input").value = ""; autosize();
+async function launch(opts = {}) {
+  const text = opts.tradeSession ? "" : $("input").value.trim();
+  if ((!text && !opts.tradeSession) || busy) return;
+  if (!opts.tradeSession) { $("input").value = ""; autosize(); }
   $("feed").querySelector(".welcome")?.remove();
-  addMsg("user", text);
+  addMsg("user", opts.tradeSession ? "▶ Let Lala trade now" : text);
   setBusy(true);
   const typing = addTyping();
 
   try {
     const res = await fetch("/api/mission", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ player_id: state.player_id, message: text, effort: $("effort").value, web: $("web").checked }),
+      body: JSON.stringify({ player_id: state.player_id, message: text, effort: $("effort").value,
+                             web: $("web").checked, trade_session: !!opts.tradeSession }),
     });
     if (!res.ok) throw new Error((await res.json()).detail || res.statusText);
     const reader = res.body.getReader();
@@ -123,8 +127,12 @@ async function launch() {
   } finally {
     typing.remove();
     setBusy(false);
+    window.deskRefresh?.();
   }
 }
+
+window.launchTradeSession = () => launch({ tradeSession: true });
+window.isBusy = () => busy;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -132,7 +140,16 @@ async function handle(ev, typing) {
   const feed = $("feed");
   const keepTypingLast = () => feed.append(typing);
   switch (ev.type) {
+    case "who": state.speaker = ev.name; break;
     case "start": setEnergy(ev.max_steps, ev.max_steps); break;
+    case "trade": {
+      const t = ev.trade;
+      toast(`${t.side === "buy" ? "🟢 Bought" : "🔴 Sold"} ${fmtQty(t.qty)} ${t.label} @ $${t.price.toFixed(2)}`);
+      if (t.realized > 0) confetti();
+      window.deskRefresh?.();
+      break;
+    }
+    case "account": window.deskRefresh?.(); break;
     case "energy": setEnergy(ev.max_steps - ev.step, ev.max_steps); break;
     case "thought": addThought(ev.text); break;
     case "say": await addAgentMsg(ev.text); break;
@@ -184,7 +201,7 @@ async function addAgentMsg(text) {
   const d = document.createElement("div");
   d.className = "msg agent";
   d.innerHTML = `<div class="who"></div><div class="body"></div>`;
-  d.querySelector(".who").textContent = state.name;
+  d.querySelector(".who").textContent = state.speaker || state.name;
   $("feed").append(d);
   const body = d.querySelector(".body");
   // typewriter effect, then swap in formatted markdown
@@ -201,7 +218,7 @@ async function addAgentMsg(text) {
 function addThought(text) {
   const d = document.createElement("details");
   d.className = "thought";
-  d.innerHTML = `<summary>💭 ${escapeHtml(state.name)} is thinking… (tap to peek)</summary><div></div>`;
+  d.innerHTML = `<summary>💭 ${escapeHtml(state.speaker || state.name)} is thinking… (tap to peek)</summary><div></div>`;
   d.querySelector("div").textContent = text;
   $("feed").append(d);
 }
@@ -304,6 +321,8 @@ function setEnergy(left, max) {
   $("energy-bar").style.width = `${(left / max) * 100}%`;
   $("energy-bar").classList.toggle("low", left / max < 0.3);
 }
+
+function fmtQty(q) { return Number.isInteger(q) ? String(q) : q.toFixed(4).replace(/0+$/, ""); }
 
 // ---------------------------------------------------------------- face
 function setMood(mood) {

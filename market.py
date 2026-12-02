@@ -1,0 +1,378 @@
+"""Market data for Lala's paper trading.
+
+Two sources, same interface:
+
+* RobinhoodMarket - real quotes and option chains from your Robinhood MCP server.
+  Only READ-ONLY tools are ever called (see ALLOWED_TOOLS). Order tools such as
+  place_equity_order / place_option_order are blocked in code, so no real order can
+  ever be sent: every trade Lala makes is filled in the local paper ledger instead.
+* DemoMarket - a simulated market used when Robinhood is not configured.
+
+Configure Robinhood with environment variables (see README):
+    ROBINHOOD_MCP_URL     the MCP server URL
+    ROBINHOOD_MCP_TOKEN   optional bearer token; without it, OAuth login is used
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import math
+import os
+import random
+import threading
+import time
+import webbrowser
+from datetime import date, datetime, timedelta
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+
+DATA_DIR = Path(os.environ.get("LALA_DATA_DIR") or Path(__file__).parent / "data")
+
+
+class MarketError(Exception):
+    pass
+
+
+def _f(value: Any) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _pick_near(contracts: list[dict], spot: float, n: int) -> list[dict]:
+    contracts = sorted(contracts, key=lambda c: abs(c["strike"] - spot))[:n]
+    return sorted(contracts, key=lambda c: c["strike"])
+
+
+# ---------------------------------------------------------------------------
+# Robinhood (via MCP, read-only)
+# ---------------------------------------------------------------------------
+ALLOWED_TOOLS = frozenset({
+    "get_equity_quotes", "get_option_chains", "get_option_instruments", "get_option_quotes", "search",
+})
+
+
+class _FileTokenStorage:
+    """Keeps the Robinhood MCP OAuth tokens in data/robinhood_oauth.json."""
+
+    path = DATA_DIR / "robinhood_oauth.json"
+
+    def _load(self) -> dict:
+        try:
+            return json.loads(self.path.read_text())
+        except (OSError, ValueError):
+            return {}
+
+    def _save(self, key: str, value: Any) -> None:
+        data = self._load()
+        data[key] = value.model_dump(mode="json", exclude_none=True)
+        DATA_DIR.mkdir(exist_ok=True)
+        self.path.write_text(json.dumps(data, indent=1))
+        try:
+            os.chmod(self.path, 0o600)
+        except OSError:
+            pass
+
+    async def get_tokens(self):
+        from mcp.shared.auth import OAuthToken
+        raw = self._load().get("tokens")
+        return OAuthToken.model_validate(raw) if raw else None
+
+    async def set_tokens(self, tokens) -> None:
+        self._save("tokens", tokens)
+
+    async def get_client_info(self):
+        from mcp.shared.auth import OAuthClientInformationFull
+        raw = self._load().get("client")
+        return OAuthClientInformationFull.model_validate(raw) if raw else None
+
+    async def set_client_info(self, client_info) -> None:
+        self._save("client", client_info)
+
+
+CALLBACK_PORT = 8765
+
+
+async def _open_browser(url: str) -> None:
+    print(f"\n🔐 Log in to Robinhood in your browser to connect Lala:\n   {url}\n")
+    webbrowser.open(url)
+
+
+async def _wait_for_callback():
+    """Run a one-shot local web server that catches the OAuth redirect."""
+    from mcp.shared.auth import AuthorizationCodeResult
+
+    result: dict[str, str] = {}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            query = parse_qs(urlparse(self.path).query)
+            result.update({k: v[0] for k, v in query.items()})
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write("<h2>Lala is connected to Robinhood. You can close this tab.</h2>".encode())
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", CALLBACK_PORT), Handler)
+    server.timeout = 300
+    await asyncio.to_thread(server.handle_request)
+    server.server_close()
+    if "code" not in result:
+        raise MarketError(f"Robinhood login failed: {result.get('error', 'no code received')}")
+    return AuthorizationCodeResult(code=result["code"], state=result.get("state"))
+
+
+class RobinhoodMarket:
+    name = "Robinhood live quotes"
+    live = True
+
+    def __init__(self, url: str, token: str | None = None) -> None:
+        self.url = url
+        self.token = token
+        self._chain_cache: dict[str, tuple[float, dict]] = {}
+        self._meta: dict[str, dict] = {}
+
+    # -- transport ----------------------------------------------------------
+    def _http_client(self):
+        import httpx2
+
+        if self.token:
+            return httpx2.AsyncClient(headers={"Authorization": f"Bearer {self.token}"}, timeout=30)
+        from mcp.client.auth import OAuthClientProvider
+        from mcp.shared.auth import OAuthClientMetadata
+
+        auth = OAuthClientProvider(
+            server_url=self.url,
+            client_metadata=OAuthClientMetadata(
+                client_name="AgentPlay (Lala paper trading)",
+                redirect_uris=[f"http://localhost:{CALLBACK_PORT}/callback"],
+                grant_types=["authorization_code", "refresh_token"],
+                response_types=["code"],
+            ),
+            storage=_FileTokenStorage(),
+            redirect_handler=_open_browser,
+            callback_handler=_wait_for_callback,
+        )
+        return httpx2.AsyncClient(auth=auth, timeout=30)
+
+    async def _acall(self, tool: str, args: dict) -> Any:
+        from mcp import Client
+        from mcp.client.streamable_http import streamable_http_client
+
+        async with self._http_client() as http:
+            async with Client(streamable_http_client(self.url, http_client=http)) as client:
+                result = await client.call_tool(tool, args)
+        text = "".join(getattr(c, "text", "") for c in result.content)
+        if getattr(result, "is_error", None) or getattr(result, "isError", None):
+            raise MarketError(f"Robinhood {tool} failed: {text[:300]}")
+        payload: Any = None
+        try:
+            payload = json.loads(text)
+        except ValueError:
+            structured = getattr(result, "structured_content", None) or getattr(result, "structuredContent", None)
+            payload = structured or {}
+            if isinstance(payload.get("result"), str):
+                payload = json.loads(payload["result"])
+        if not isinstance(payload, dict):
+            raise MarketError(f"Unexpected Robinhood {tool} response.")
+        return payload.get("data", payload)
+
+    def call(self, tool: str, **args: Any) -> Any:
+        if tool not in ALLOWED_TOOLS:  # hard safety stop: never place real orders
+            raise MarketError(f"Tool '{tool}' is not allowed: Lala only reads market data.")
+        try:
+            return asyncio.run(self._acall(tool, {k: v for k, v in args.items() if v is not None}))
+        except MarketError:
+            raise
+        except Exception as err:  # network/auth problems surface as a friendly error
+            raise MarketError(f"Couldn't reach Robinhood ({type(err).__name__}: {err})") from err
+
+    # -- interface ----------------------------------------------------------
+    def stock_quotes(self, symbols: list[str]) -> dict[str, dict]:
+        data = self.call("get_equity_quotes", symbols=[s.upper() for s in symbols])
+        out = {}
+        for item in data.get("results", []):
+            q = item.get("quote") or {}
+            sym = (q.get("symbol") or item.get("symbol") or "").upper()
+            if not sym or q.get("state", "active") != "active":
+                continue
+            last = _f(q.get("last_trade_price"))
+            if _f(q.get("last_non_reg_trade_price")) and (q.get("venue_last_non_reg_trade_time") or "") > (
+                    q.get("venue_last_trade_time") or ""):
+                last = _f(q.get("last_non_reg_trade_price"))
+            bid, ask = _f(q.get("bid_price")) or last, _f(q.get("ask_price")) or last
+            out[sym] = {"bid": bid, "ask": ask, "last": last,
+                        "prev_close": _f(q.get("adjusted_previous_close")), "time": q.get("venue_last_trade_time")}
+        return out
+
+    def _chain(self, symbol: str) -> dict:
+        symbol = symbol.upper()
+        cached = self._chain_cache.get(symbol)
+        if cached and time.time() - cached[0] < 3600:
+            return cached[1]
+        chains = self.call("get_option_chains", underlying_symbol=symbol).get("chains", [])
+        chains = [c for c in chains if c.get("symbol", "").upper() == symbol and c.get("can_open_position")]
+        if not chains:
+            raise MarketError(f"No tradable option chain for {symbol}.")
+        chain = chains[0]
+        self._chain_cache[symbol] = (time.time(), chain)
+        return chain
+
+    def option_expirations(self, symbol: str) -> list[str]:
+        today = date.today().isoformat()
+        return [d for d in self._chain(symbol)["expiration_dates"] if d >= today]
+
+    def _remember(self, inst: dict) -> dict:
+        meta = {"id": inst["id"], "symbol": inst["chain_symbol"].upper(), "expiration": inst["expiration_date"],
+                "type": inst["type"], "strike": _f(inst["strike_price"]),
+                "multiplier": _f(inst.get("trade_value_multiplier")) or 100.0}
+        self._meta[meta["id"]] = meta
+        return meta
+
+    def option_contracts(self, symbol: str, expiration: str, option_type: str, spot: float, n: int = 8) -> list[dict]:
+        chain = self._chain(symbol)
+        contracts, cursor = [], None
+        for _ in range(6):  # a few pages is plenty to cover strikes near the money
+            data = self.call("get_option_instruments", chain_id=chain["id"], expiration_dates=expiration,
+                             type=option_type, state="active", tradability="tradable", cursor=cursor)
+            contracts += [self._remember(i) for i in data.get("instruments", [])]
+            cursor = data.get("next")
+            if not cursor:
+                break
+        return _pick_near(contracts, spot, n)
+
+    def option_meta(self, contract_id: str) -> dict:
+        if contract_id not in self._meta:
+            found = self.call("get_option_instruments", ids=contract_id).get("instruments", [])
+            if not found:
+                raise MarketError(f"Unknown option contract {contract_id}.")
+            self._remember(found[0])
+        return self._meta[contract_id]
+
+    def option_quotes(self, ids: list[str]) -> dict[str, dict]:
+        out = {}
+        for i in range(0, len(ids), 20):
+            data = self.call("get_option_quotes", instrument_ids=ids[i:i + 20])
+            for item in data.get("results", []):
+                q = item.get("quote") or {}
+                mark = _f(q.get("mark_price"))
+                out[q.get("instrument_id")] = {
+                    "bid": _f(q.get("bid_price")), "ask": _f(q.get("ask_price")) or mark, "mark": mark,
+                    "delta": _f(q.get("delta")), "iv": _f(q.get("implied_volatility")),
+                    "open_interest": q.get("open_interest"), "volume": q.get("volume"),
+                }
+        return out
+
+
+# ---------------------------------------------------------------------------
+# Simulated market (no Robinhood needed)
+# ---------------------------------------------------------------------------
+def _norm_cdf(x: float) -> float:
+    return 0.5 * (1 + math.erf(x / math.sqrt(2)))
+
+
+def _black_scholes(spot: float, strike: float, years: float, vol: float, call: bool, rate: float = 0.04) -> float:
+    if years <= 0:
+        return max(0.0, spot - strike) if call else max(0.0, strike - spot)
+    d1 = (math.log(spot / strike) + (rate + vol * vol / 2) * years) / (vol * math.sqrt(years))
+    d2 = d1 - vol * math.sqrt(years)
+    if call:
+        return spot * _norm_cdf(d1) - strike * math.exp(-rate * years) * _norm_cdf(d2)
+    return strike * math.exp(-rate * years) * _norm_cdf(-d2) - spot * _norm_cdf(-d1)
+
+
+class DemoMarket:
+    name = "Simulated market (demo)"
+    live = False
+    VOL = 0.35
+
+    def __init__(self) -> None:
+        self._prices: dict[str, tuple[float, float]] = {}  # symbol -> (price, last update time)
+        self._lock = threading.Lock()
+
+    def _price(self, symbol: str) -> float:
+        with self._lock:
+            now = time.time()
+            if symbol not in self._prices:
+                seed = int(hashlib.md5(symbol.encode()).hexdigest(), 16)
+                self._prices[symbol] = (20 + seed % 480 + (seed % 100) / 100, now)
+            price, updated = self._prices[symbol]
+            minutes = (now - updated) / 60
+            if minutes >= 1:  # random walk, ~35% annual vol on trading minutes
+                sigma = self.VOL * math.sqrt(minutes / (252 * 390))
+                price *= math.exp(random.gauss(0.00002 * minutes, sigma))
+                self._prices[symbol] = (price, now)
+            return price
+
+    def stock_quotes(self, symbols: list[str]) -> dict[str, dict]:
+        out = {}
+        for s in symbols:
+            s = s.upper()
+            p = self._price(s)
+            out[s] = {"bid": round(p * 0.9995, 2), "ask": round(p * 1.0005, 2), "last": round(p, 2),
+                      "prev_close": None, "time": datetime.now().isoformat()}
+        return out
+
+    def option_expirations(self, symbol: str) -> list[str]:
+        d = date.today()
+        fridays = []
+        while len(fridays) < 8:
+            d += timedelta(days=1)
+            if d.weekday() == 4:
+                fridays.append(d.isoformat())
+        return fridays
+
+    @staticmethod
+    def _step(spot: float) -> float:
+        return 1 if spot < 50 else 2.5 if spot < 150 else 5
+
+    def option_contracts(self, symbol: str, expiration: str, option_type: str, spot: float, n: int = 8) -> list[dict]:
+        step = self._step(spot)
+        center = round(spot / step) * step
+        strikes = [center + step * k for k in range(-(n // 2), n - n // 2)]
+        kind = "C" if option_type == "call" else "P"
+        return [{"id": f"DEMO|{symbol.upper()}|{expiration}|{kind}|{s:g}", "symbol": symbol.upper(),
+                 "expiration": expiration, "type": option_type, "strike": s, "multiplier": 100.0}
+                for s in strikes if s > 0]
+
+    def option_meta(self, contract_id: str) -> dict:
+        try:
+            _, sym, exp, kind, strike = contract_id.split("|")
+            return {"id": contract_id, "symbol": sym, "expiration": exp, "type": "call" if kind == "C" else "put",
+                    "strike": float(strike), "multiplier": 100.0}
+        except ValueError:
+            raise MarketError(f"Unknown option contract {contract_id}.") from None
+
+    def option_quotes(self, ids: list[str]) -> dict[str, dict]:
+        out = {}
+        for cid in ids:
+            m = self.option_meta(cid)
+            spot = self._price(m["symbol"])
+            expiry = datetime.fromisoformat(m["expiration"] + "T16:00:00")
+            years = max(0.0, (expiry - datetime.now()).total_seconds() / (365 * 86400))
+            mark = _black_scholes(spot, m["strike"], years, self.VOL, m["type"] == "call")
+            out[cid] = {"bid": round(max(0.0, mark * 0.97), 2), "ask": round(mark * 1.03 + 0.01, 2),
+                        "mark": round(mark, 2), "delta": None, "iv": self.VOL}
+        return out
+
+
+def build_market() -> RobinhoodMarket | DemoMarket:
+    url = os.environ.get("ROBINHOOD_MCP_URL", "").strip()
+    if url:
+        return RobinhoodMarket(url, os.environ.get("ROBINHOOD_MCP_TOKEN") or None)
+    return DemoMarket()
+
+
+if __name__ == "__main__":
+    # `python market.py` - connect once (opens the Robinhood login if needed) and print a quote.
+    m = build_market()
+    print("Source:", m.name)
+    print(json.dumps(m.stock_quotes(["SPY", "AAPL"]), indent=1))

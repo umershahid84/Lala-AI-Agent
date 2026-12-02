@@ -55,7 +55,7 @@
         </svg>
         <div id="speech" class="speech hidden"></div>
       </div>
-      <h2 id="buddy-name">Bolt</h2>
+      <h2 id="buddy-name">Lala</h2>
       <div class="mood-label">Mood: <b id="mood-text">happy</b></div>
 
       <div class="meter">
@@ -74,19 +74,96 @@
 
     <!-- Center: chat -->
     <section class="panel chat">
-      <div id="feed" class="feed">
-        <div class="welcome">
-          <div class="big">👋</div>
-          <h1>Give your agent a mission!</h1>
-          <p>It plans, uses tools, rolls dice, does math, takes notes and changes its mood &mdash; all on its own.
-             Watch every step unfold below.</p>
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="chat" role="tab">💬 Chat</button>
+        <button class="tab" data-tab="desk" role="tab">📈 Lala's trading desk</button>
+      </nav>
+
+      <div id="tab-chat" class="tab-body">
+        <div id="feed" class="feed">
+          <div class="welcome">
+            <div class="big">👋</div>
+            <h1>Hi, I'm Lala!</h1>
+            <p>Give me a mission and I'll get it done &mdash; or open the <b>trading desk</b> to watch me
+               grow this month's $1,000 paper account.</p>
+          </div>
         </div>
+        <div id="chips" class="chips"></div>
+        <form id="composer" class="composer">
+          <textarea id="input" rows="1" placeholder="e.g. Lala, how is my portfolio doing this month?" autocomplete="off"></textarea>
+          <button id="send" type="submit">Launch 🚀</button>
+        </form>
       </div>
-      <div id="chips" class="chips"></div>
-      <form id="composer" class="composer">
-        <textarea id="input" rows="1" placeholder="e.g. Plan a pirate-themed game night for 6 friends..." autocomplete="off"></textarea>
-        <button id="send" type="submit">Launch 🚀</button>
-      </form>
+
+      <div id="tab-desk" class="tab-body desk hidden">
+        <div class="desk-head">
+          <div>
+            <h2 id="desk-title">Paper account</h2>
+            <div class="pills">
+              <span id="pill-source" class="pill"></span>
+              <span id="pill-market" class="pill"></span>
+              <span id="pill-days" class="pill"></span>
+            </div>
+          </div>
+          <div class="desk-actions">
+            <button id="trade-now" class="primary">▶ Let Lala trade now</button>
+            <button id="refresh" class="ghost" title="Refresh prices">⟳ Prices</button>
+          </div>
+        </div>
+
+        <div class="auto-row">
+          <label class="switch"><input type="checkbox" id="auto"><span class="slider"></span></label>
+          <div>
+            <b>Auto-trading</b>
+            <span class="muted">Lala checks in on her own while the market is open</span>
+          </div>
+          <select id="interval" aria-label="How often">
+            <option value="30">every 30 min</option>
+            <option value="60">every hour</option>
+            <option value="120">every 2 hours</option>
+            <option value="390">once a day</option>
+          </select>
+        </div>
+
+        <div class="tiles">
+          <div class="tile"><span>Account value</span><b id="t-equity">$1,000.00</b></div>
+          <div class="tile"><span>This month</span><b id="t-pnl">$0.00</b><small id="t-pct"></small></div>
+          <div class="tile"><span>Cash</span><b id="t-cash">$1,000.00</b></div>
+          <div class="tile"><span>Realized</span><b id="t-realized">$0.00</b></div>
+        </div>
+
+        <div class="card">
+          <h3>This month's account value</h3>
+          <div id="equity-chart" class="chart"></div>
+        </div>
+
+        <div class="card">
+          <h3>Open positions</h3>
+          <div id="positions"></div>
+        </div>
+
+        <div class="two-col">
+          <div class="card"><h3>Recent trades</h3><div id="trades" class="list"></div></div>
+          <div class="card"><h3>📔 Lala's journal</h3><div id="journal" class="list"></div></div>
+        </div>
+
+        <div class="card year">
+          <div class="year-head">
+            <h3>📅 Year in review</h3>
+            <select id="year-select" aria-label="Year"></select>
+          </div>
+          <div class="tiles">
+            <div class="tile"><span>Total invested</span><b id="y-invested">$0</b><small id="y-months"></small></div>
+            <div class="tile"><span>Total P&amp;L</span><b id="y-pnl">$0.00</b></div>
+            <div class="tile"><span>Return</span><b id="y-return">0%</b></div>
+            <div class="tile"><span>Ending total</span><b id="y-ending">$0</b></div>
+          </div>
+          <div id="year-chart" class="chart"></div>
+          <div class="legend"><span><i class="sw gain"></i>Gain</span><span><i class="sw loss"></i>Loss</span><span><i class="sw live"></i>Month in progress</span></div>
+          <div id="year-table"></div>
+        </div>
+        <p class="disclaimer">Paper trading only: simulated money with real market prices. Lala never places real orders.</p>
+      </div>
     </section>
 
     <!-- Right: quest log + notes -->
@@ -100,5 +177,6 @@
 
   <div id="toast" class="toast hidden"></div>
   <script src="/static/app.js"></script>
+  <script src="/static/desk.js"></script>
 </body>
 </html>

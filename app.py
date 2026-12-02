@@ -1,4 +1,4 @@
-"""AgentPlay web server.
+"""AgentPlay web server (with Lala's paper trading desk).
 
 Run:  python app.py   then open http://localhost:8000
 """
@@ -6,25 +6,89 @@ Run:  python app.py   then open http://localhost:8000
 from __future__ import annotations
 
 import json
+import logging
 import threading
+import time
 import uuid
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Iterator
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from agent import PERSONALITIES, AgentState, run_mission
+from market import MarketError, build_market
+from trading import PaperAccount, market_open
+
+log = logging.getLogger("agentplay")
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
 STATIC = Path(__file__).parent / "static"
-app = FastAPI(title="AgentPlay")
-app.mount("/static", StaticFiles(directory=STATIC), name="static")
+EFFORTS = {"low", "medium", "high", "xhigh", "max"}
+AUTO_PROMPT = ("Automatic trading check-in. Run your trading session: review the account and the market, "
+               "make any trades you think are smart, then write a short journal entry.")
+
+market = build_market()
+account = PaperAccount()
+trade_lock = threading.Lock()  # one trading session at a time (manual or automatic)
 
 _players: dict[str, AgentState] = {}
 _busy: set[str] = set()
 _lock = threading.Lock()
+
+
+# ---------------------------------------------------------------------------
+# Background scheduler: month rollover, price refreshes, automatic sessions
+# ---------------------------------------------------------------------------
+def _auto_session() -> None:
+    state = AgentState(personality="lala")
+    effort = account.settings.get("effort", "medium")
+    log.info("Lala: starting automatic trading session")
+    for event in run_mission(state, AUTO_PROMPT, effort=effort, account=account, market=market):
+        if event["type"] == "error":
+            account.add_journal(f"⚠️ Automatic session failed: {event['text']}", source="system")
+
+
+def scheduler() -> None:
+    last_mark = last_session = 0.0
+    while True:
+        time.sleep(30)
+        try:
+            if account.ensure_month():
+                log.info("New month: account reset to $1,000")
+            if not market_open():
+                continue
+            now = time.time()
+            if now - last_mark > (300 if account.cur["positions"] else 1800):
+                account.mark_to_market(market)
+                last_mark = now
+            s = account.settings
+            if s.get("auto") and now - last_session > s.get("interval_min", 60) * 60:
+                if trade_lock.acquire(blocking=False):
+                    try:
+                        last_session = now
+                        _auto_session()
+                    finally:
+                        trade_lock.release()
+        except MarketError as err:
+            log.warning("Market data: %s", err)
+        except Exception:  # keep the scheduler alive no matter what
+            log.exception("Scheduler error")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    account.ensure_month()
+    threading.Thread(target=scheduler, daemon=True, name="lala-scheduler").start()
+    log.info("Market data source: %s", market.name)
+    yield
+
+
+app = FastAPI(title="AgentPlay", lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
 def player(pid: str) -> AgentState:
@@ -34,14 +98,21 @@ def player(pid: str) -> AgentState:
 
 class MissionRequest(BaseModel):
     player_id: str
-    message: str
+    message: str = ""
     effort: str = "medium"
     web: bool = False
+    trade_session: bool = False
 
 
 class ResetRequest(BaseModel):
     player_id: str
-    personality: str = "bolt"
+    personality: str = "lala"
+
+
+class TradingSettings(BaseModel):
+    auto: bool
+    interval_min: int = Field(60, ge=15, le=390)
+    effort: str = "medium"
 
 
 @app.get("/")
@@ -74,26 +145,73 @@ def reset(req: ResetRequest) -> dict:
 @app.post("/api/mission")
 def mission(req: MissionRequest) -> StreamingResponse:
     text = req.message.strip()
+    if req.trade_session:
+        text = text or "Run your trading session now. The user is watching live!"
     if not text:
         raise HTTPException(400, "empty message")
-    if req.effort not in {"low", "medium", "high", "xhigh", "max"}:
+    if req.effort not in EFFORTS:
         raise HTTPException(400, "bad effort")
     with _lock:
         if req.player_id in _busy:
             raise HTTPException(409, "agent is already on a mission")
         _busy.add(req.player_id)
-    state = player(req.player_id)
+    # A trade session always runs as Lala with a clean slate; chat keeps its own history.
+    state = AgentState(personality="lala") if req.trade_session else player(req.player_id)
+    needs_trade_lock = state.personality == "lala"
 
     def stream() -> Iterator[str]:
+        locked = False
         try:
-            for event in run_mission(state, text[:4000], effort=req.effort, web=req.web):
+            if needs_trade_lock:
+                locked = trade_lock.acquire(timeout=1)
+                if not locked:
+                    yield f"data: {json.dumps({'type': 'error', 'text': 'Lala is busy with an automatic trading session. Try again in a minute!'})}\n\n"
+                    return
+            account.ensure_month()
+            yield f"data: {json.dumps({'type': 'who', 'name': PERSONALITIES[state.personality]['name']})}\n\n"
+            for event in run_mission(state, text[:4000], effort=req.effort, web=req.web,
+                                     account=account, market=market):
                 yield f"data: {json.dumps(event, default=str)}\n\n"
         finally:
+            if locked:
+                trade_lock.release()
             with _lock:
                 _busy.discard(req.player_id)
 
     return StreamingResponse(stream(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# ---------------------------------------------------------------------------
+# Trading desk API
+# ---------------------------------------------------------------------------
+@app.get("/api/trading")
+def trading(year: str | None = None) -> dict:
+    account.ensure_month()
+    snap = account.snapshot(market)
+    if year and year != snap["year"]["year"]:
+        snap["year"] = account.year_view(year)
+    snap["busy"] = trade_lock.locked()
+    return snap
+
+
+@app.post("/api/trading/refresh")
+def trading_refresh() -> dict:
+    try:
+        account.mark_to_market(market)
+    except MarketError as err:
+        raise HTTPException(502, str(err)) from err
+    return trading()
+
+
+@app.post("/api/trading/settings")
+def trading_settings(req: TradingSettings) -> dict:
+    if req.effort not in EFFORTS:
+        raise HTTPException(400, "bad effort")
+    with account.lock:
+        account.settings.update(req.model_dump())
+        account.save()
+    return account.settings
 
 
 if __name__ == "__main__":

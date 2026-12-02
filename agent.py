@@ -23,6 +23,13 @@ MAX_STEPS = 12  # the agent's "energy": max model turns per mission
 MOODS = ["happy", "excited", "thinking", "confused", "proud", "sleepy", "mischievous", "determined"]
 
 PERSONALITIES: dict[str, dict[str, str]] = {
+    "lala": {
+        "name": "Lala",
+        "tagline": "Your personal assistant & paper trader",
+        "style": "You are Lala, the user's warm, upbeat and capable personal assistant. You get things done "
+        "for the user, and you also run their monthly paper trading account with real enthusiasm. You talk "
+        "like a confident friend: short, cheerful sentences, the odd sparkle emoji, honest about losses.",
+    },
     "bolt": {
         "name": "Bolt",
         "tagline": "Cheerful little robot",
@@ -97,7 +104,7 @@ def _safe_eval(node: ast.AST) -> float:
 # ---------------------------------------------------------------------------
 @dataclass
 class AgentState:
-    personality: str = "bolt"
+    personality: str = "lala"
     history: list[Any] = field(default_factory=list)
     mood: str = "happy"
     plan: list[dict[str, Any]] = field(default_factory=list)
@@ -293,11 +300,21 @@ def _blocks_to_events(message: Any) -> Iterator[dict[str, Any]]:
                        "result": f"search error: {getattr(content, 'error_code', 'unknown')}", "error": True}
 
 
-def run_mission(state: AgentState, user_text: str, effort: str = "medium",
-                web: bool = False) -> Iterator[dict[str, Any]]:
-    """Run one mission and yield UI events as the agent works."""
+def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: bool = False,
+                account: Any = None, market: Any = None) -> Iterator[dict[str, Any]]:
+    """Run one mission and yield UI events as the agent works.
+
+    When the buddy is Lala and a paper account is given, she also gets the trading tools.
+    """
     persona = PERSONALITIES[state.personality]
     tools: list[Any] = make_tools(state)
+    system = f"{persona['style']}\n\n{SHARED_INSTRUCTIONS}"
+    if state.personality == "lala" and account is not None:
+        from trading import TRADING_INSTRUCTIONS, make_trading_tools, now_et
+
+        tools += make_trading_tools(account, market, state.emit)
+        system += f"\n\n{TRADING_INSTRUCTIONS}"
+        user_text = f"[{now_et():%A %d %B %Y, %H:%M} US/Eastern]\n{user_text}"
     if web:
         tools.append({"type": "web_search_20260209", "name": "web_search", "max_uses": 5})
 
@@ -310,7 +327,7 @@ def run_mission(state: AgentState, user_text: str, effort: str = "medium",
         runner = client().beta.messages.tool_runner(
             model=MODEL,
             max_tokens=16000,
-            system=f"{persona['style']}\n\n{SHARED_INSTRUCTIONS}",
+            system=system,
             thinking={"type": "adaptive", "display": "summarized"},
             output_config={"effort": effort},
             # If a safety classifier declines, the server retries on a fallback model.

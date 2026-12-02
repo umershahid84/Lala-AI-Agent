@@ -1,8 +1,11 @@
-# 🤖 AgentPlay — your own playful AI agent (Python)
+# 🤖 AgentPlay — meet Lala, your own playful AI agent (Python)
 
-An autonomous AI agent with a game-like web UI. Give it a **mission** and watch it
-plan a quest, use tools, change its facial expression, roll dice, do maths, take notes,
-award you badges, and level up — all on its own.
+An autonomous AI agent with a game-like web UI. **Lala** is your personal assistant: give her a
+**mission** and watch her plan a quest, use tools, change her facial expression, roll dice, do maths,
+take notes, award you badges, and level up — all on her own.
+
+Lala also runs a **$1,000-a-month paper trading account** with real Robinhood prices: she buys and
+sells stocks and options by herself, and the trading desk shows the month's progress and the whole year.
 
 Built with the official [Anthropic Python SDK](https://github.com/anthropics/anthropic-sdk-python)
 (Claude Opus 5.5) and FastAPI, with a hand-made HTML/CSS/JS front end (no build step).
@@ -17,13 +20,49 @@ export ANTHROPIC_API_KEY=sk-ant-...                  # Windows: set ANTHROPIC_AP
 python app.py
 ```
 
-Open <http://localhost:8000> and launch a mission.
+Open <http://localhost:8000> and launch a mission, or open **📈 Lala's trading desk**.
+
+Without Robinhood configured, the trading desk uses a clearly labelled **simulated market**,
+so you can try everything right away.
+
+## 📈 Lala's paper trading account
+
+| Rule | How it works |
+|---|---|
+| **$1,000 every month** | Each calendar month (US Eastern) starts with $1,000 of paper cash |
+| **Month-end reset** | When a new month starts, open positions are closed at their last price, the month is archived, and the account resets to $1,000 |
+| **Year in review** | Total invested = $1,000 × months traded (a full year = $12,000); total P&L = sum of the monthly results, with a month-by-month chart and table |
+| **Stocks** | Bought by dollar amount (fractional shares) at the ask, sold at the bid |
+| **Options** | Long calls/puts only, at most $500 of premium at a time; expired contracts settle at intrinsic value |
+| **Auto-trading** | Toggle it on the desk: Lala runs a session on her own every 30 min / hour / 2 hours / day while the market is open. Off by default because each session costs a few Claude API calls |
+| **Trade now** | "Let Lala trade now" runs a session you can watch live in the chat |
+
+Everything is saved in `data/lala_ledger.json` (git-ignored), so it survives restarts.
+
+### Connecting your Robinhood MCP (live prices)
+
+```bash
+export ROBINHOOD_MCP_URL=https://...your Robinhood MCP server URL...
+# optional: export ROBINHOOD_MCP_TOKEN=...   (if you have a bearer token)
+python market.py      # one-time check: opens the Robinhood login in your browser, then prints quotes
+python app.py
+```
+
+Without a token, the app logs in with OAuth: it opens Robinhood's login page and catches the
+redirect on `http://localhost:8765/callback`, then keeps the tokens in `data/robinhood_oauth.json`.
+(A connector you linked in claude.ai belongs to claude.ai, so this app logs in separately.)
+
+> **🔒 Paper trading only — no real orders, ever.** `market.py` can call only Robinhood's read-only
+> tools (`get_equity_quotes`, `get_option_chains`, `get_option_instruments`, `get_option_quotes`,
+> `search`). Order tools such as `place_equity_order` / `place_option_order` are blocked in code.
+> Every "trade" is filled in the local paper ledger at the live bid/ask. This is a learning toy,
+> not financial advice.
 
 ## What you can play with
 
 | In the UI | What it does |
 |---|---|
-| **Buddy** | Pick a personality: Bolt the robot, Captain Byte the pirate, Merlin.exe the wizard, Professor Hoot the owl |
+| **Buddy** | Lala (assistant + trader), or for fun: Bolt the robot, Captain Byte the pirate, Merlin.exe the wizard, Professor Hoot the owl |
 | **Brain power** | How hard the agent thinks (`effort`: quick → max focus) |
 | **🌐 Internet** | Lets the agent use Claude's web search tool |
 | **⚡ Energy** | Max 12 agent steps per mission; it gets sleepy when it runs out |
@@ -43,8 +82,13 @@ browser ──POST /api/mission──▶ app.py ──▶ agent.run_mission()
   function with `@beta_tool`). The SDK's **tool runner** drives the autonomous loop: Claude
   decides which tools to call, the runner executes them and sends results back until Claude is done.
   Each step becomes a small JSON event (`thought`, `tool_call`, `mood`, `plan`, `badge`, …).
-* `app.py` — FastAPI server: streams those events to the browser and keeps per-player state in memory.
-* `static/` — the UI: animated SVG face, confetti, dice, typewriter replies.
+* `trading.py` — the paper account (fills, monthly reset, yearly roll-up) and Lala's trading tools
+  (`get_account`, `get_stock_quotes`, `find_options`, `buy_stock`, `sell_stock`, `buy_option`,
+  `sell_option`, `write_journal`, `get_year_report`).
+* `market.py` — market data: Robinhood over MCP (read-only), or the simulated market.
+* `app.py` — FastAPI server: streams events to the browser, serves the trading desk API, and runs a
+  background scheduler (month rollover, price refreshes, automatic trading sessions).
+* `static/` — the UI: animated SVG face, confetti, dice, typewriter replies, trading desk and charts.
 
 ## Add your own tool (the fun part)
 
@@ -68,6 +112,8 @@ Optionally add an icon for it in `TOOL_ICONS` in `static/app.js`.
 ## Notes
 
 * Costs: each mission makes a few Claude API calls (more with web search or higher brain power).
-* State lives in memory: restarting the server resets everyone's progress.
+* Chat state (XP, badges, conversation) lives in memory; the trading account is saved to disk.
+* Market holidays aren't special-cased: on a holiday Lala just sees stale prices.
+* Keep the server running for auto-trading: it only trades while `python app.py` is up.
 * Safety: `calculate` parses arithmetic with `ast`, never `eval`. If Claude's safety
   classifiers decline a request, server-side fallbacks retry it on a fallback model.
