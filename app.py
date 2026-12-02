@@ -216,7 +216,10 @@ def mission(req: MissionRequest) -> StreamingResponse:
 # ---------------------------------------------------------------------------
 @app.get("/api/brains")
 def brains() -> dict:
-    return {"claude": {"model": "claude-opus-5-5"}, "local": local_brain.status()}
+    import os
+
+    has_key = bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
+    return {"claude": {"model": "claude-opus-5-5", "configured": has_key}, "local": local_brain.status()}
 
 
 def _pid(player_id: str) -> str:

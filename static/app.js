@@ -300,6 +300,13 @@ async function checkBrains() {
     const b = await (await fetch("/api/brains")).json();
     const opt = $("brain").querySelector('option[value="local"]');
     const l = b.local;
+    const cloud = $("brain").querySelector('option[value="claude"]');
+    cloud.textContent = b.claude.configured ? "☁️ Claude (smartest)" : "☁️ Claude (needs API key)";
+    // no API key but Ollama is ready: start on the free brain unless the user chose otherwise
+    if (!b.claude.configured && l.available && l.installed && !localGet("lala_brain")) {
+      $("brain").value = "local";
+      window.deskSaveSettings?.();
+    }
     if (!l.available) {
       opt.textContent = "🏠 Free local model (Ollama not running)";
       opt.title = `Install Ollama from ollama.com, then run: ollama pull ${l.model}`;

@@ -452,13 +452,16 @@ def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: 
             else:
                 if step >= MAX_STEPS and state.history and state.history[-1]["role"] == "user":
                     yield {"type": "say", "text": "*yawns* ...out of energy for this mission! Ask me to keep going."}
-        except anthropic.APIError as err:
+        except (anthropic.APIError, TypeError) as err:
+            # The SDK raises TypeError when no API key is configured at all; anything else is a real bug.
+            if isinstance(err, TypeError) and "authentication" not in str(err).lower():
+                raise
             # Roll the conversation back so a failed mission leaves no half-finished turn behind.
             del state.history[start_len:]
             state.city.notes[:0] = notes  # tell Lala next time instead
             state.missions -= 1
             state.pending.clear()
-            if isinstance(err, anthropic.AuthenticationError):
+            if isinstance(err, (anthropic.AuthenticationError, TypeError)):
                 text = ("No valid API key. Set ANTHROPIC_API_KEY and restart the server, "
                         "or switch the Brain to the free local model.")
             elif isinstance(err, anthropic.RateLimitError):
