@@ -1,0 +1,10 @@
+# Lala AI Agent
+
+This is the permanent home of the project (moved from the `ai-agent/` folder of the Website repo).
+
+- **Always commit and push to `main`.** No feature branches, no pull requests, unless the owner asks.
+- Run locally: `pip install -r requirements.txt`, set `ANTHROPIC_API_KEY`, then `python app.py` and open http://localhost:8000.
+- Code map: `agent.py` (Lala, tools, agent loop), `city.py` (Lalaville), `trading.py` (paper account),
+  `market.py` (Robinhood MCP read-only / simulated market), `app.py` (FastAPI server + scheduler), `static/` (UI).
+- Trading is paper-only: `market.py` must never call Robinhood order tools (see `ALLOWED_TOOLS`).
+- `data/` holds the local ledger and OAuth tokens and is git-ignored; never commit it.
