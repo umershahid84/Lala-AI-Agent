@@ -1,0 +1,392 @@
+// AgentPlay front end: streams agent events and animates them.
+const $ = (id) => document.getElementById(id);
+
+const HATS = { bolt: "", captain: "🏴‍☠️", merlin: "🧙", hoot: "🎓" };
+const FACE_COLORS = { bolt: "#7af0ff", captain: "#ffd166", merlin: "#c79bff", hoot: "#9cf29c" };
+// mouth path + eye height per mood (set as SVG attributes so every browser animates them)
+const FACES = {
+  happy:       { mouth: "M80 120 Q100 136 120 120", eye: 13, fill: false },
+  excited:     { mouth: "M76 116 Q100 146 124 116 Z", eye: 16, fill: true },
+  thinking:    { mouth: "M86 124 Q100 124 116 120", eye: 6, fill: false },
+  confused:    { mouth: "M80 124 Q90 116 100 124 Q110 132 120 124", eye: 12, fill: false },
+  proud:       { mouth: "M76 118 Q100 140 124 118", eye: 4, fill: false },
+  sleepy:      { mouth: "M92 124 Q100 130 108 124", eye: 2, fill: false },
+  mischievous: { mouth: "M80 122 Q104 136 122 114", eye: 7, fill: false },
+  determined:  { mouth: "M82 124 L118 124", eye: 10, fill: false },
+};
+const TOOL_ICONS = {
+  set_mood: "🎭", set_plan: "🗺️", complete_step: "✅", roll_dice: "🎲", random_pick: "🎩",
+  calculate: "🧮", save_note: "📝", read_notes: "📖", award_badge: "🏅", get_current_time: "⏰",
+  web_search: "🌐",
+};
+const MISSIONS = [
+  "🎲 Plan a game night for 5 friends, and use dice to pick the games",
+  "🧮 If I save $7.50 a day, how long until I can buy a $1,299 laptop? Make a savings plan",
+  "📝 Invent a new board game with rules, and save the rules as notes",
+  "🎩 I can't decide what to cook: pasta, tacos, curry or sushi. Choose for me and plan it",
+  "🌍 Research 3 surprising facts about octopuses (turn on Internet first!)",
+  "✨ Surprise me with a mini adventure story where dice decide what happens",
+];
+
+let state = { player_id: localGet("agentplay_id"), personality: "bolt", name: "Bolt", level: 1 };
+let busy = false;
+let speechTimer;
+
+function localGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
+function localSet(k, v) { try { localStorage.setItem(k, v); } catch {} }
+
+// ---------------------------------------------------------------- init
+async function init() {
+  const people = await (await fetch("/api/personalities")).json();
+  for (const [key, p] of Object.entries(people)) {
+    const opt = new Option(`${p.name} — ${p.tagline}`, key);
+    $("personality").add(opt);
+  }
+  const snap = await (await fetch("/api/state" + (state.player_id ? `?player_id=${state.player_id}` : ""))).json();
+  state.player_id = snap.player_id;
+  localSet("agentplay_id", snap.player_id);
+  applySnapshot(snap);
+
+  for (const m of MISSIONS) {
+    const b = document.createElement("button");
+    b.className = "chip"; b.type = "button"; b.textContent = m;
+    b.onclick = () => { $("input").value = m.replace(/^\S+\s/, ""); $("input").focus(); autosize(); };
+    $("chips").append(b);
+  }
+  $("personality").onchange = () => resetChat($("personality").value);
+  $("reset").onclick = () => resetChat($("personality").value);
+  $("composer").onsubmit = (e) => { e.preventDefault(); launch(); };
+  $("input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); launch(); }
+  });
+  $("input").addEventListener("input", autosize);
+}
+
+function applySnapshot(s) {
+  state.personality = s.personality; state.name = s.name;
+  $("personality").value = s.personality;
+  $("buddy-name").textContent = s.name;
+  $("hat").textContent = HATS[s.personality] || "";
+  document.documentElement.style.setProperty("--face", FACE_COLORS[s.personality] || "#7af0ff");
+  setMood(s.mood);
+  renderPlan(s.plan); renderNotes(s.notes); renderBadges(s.badges);
+  renderStats(s, false);
+  setEnergy(12, 12);
+}
+
+async function resetChat(personality) {
+  if (busy) return;
+  const snap = await (await fetch("/api/reset", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ player_id: state.player_id, personality }),
+  })).json();
+  $("feed").innerHTML = "";
+  applySnapshot(snap);
+  say(`Hi! I'm ${snap.name}. What's our mission?`);
+}
+
+function autosize() { const t = $("input"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 160) + "px"; }
+
+// ---------------------------------------------------------------- mission
+async function launch() {
+  const text = $("input").value.trim();
+  if (!text || busy) return;
+  $("input").value = ""; autosize();
+  $("feed").querySelector(".welcome")?.remove();
+  addMsg("user", text);
+  setBusy(true);
+  const typing = addTyping();
+
+  try {
+    const res = await fetch("/api/mission", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ player_id: state.player_id, message: text, effort: $("effort").value, web: $("web").checked }),
+    });
+    if (!res.ok) throw new Error((await res.json()).detail || res.statusText);
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n\n")) >= 0) {
+        const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
+        if (chunk.startsWith("data: ")) {
+          await handle(JSON.parse(chunk.slice(6)), typing);
+        }
+      }
+    }
+  } catch (err) {
+    addMsg("error", "⚠️ " + err.message);
+  } finally {
+    typing.remove();
+    setBusy(false);
+  }
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function handle(ev, typing) {
+  const feed = $("feed");
+  const keepTypingLast = () => feed.append(typing);
+  switch (ev.type) {
+    case "start": setEnergy(ev.max_steps, ev.max_steps); break;
+    case "energy": setEnergy(ev.max_steps - ev.step, ev.max_steps); break;
+    case "thought": addThought(ev.text); break;
+    case "say": await addAgentMsg(ev.text); break;
+    case "tool_call": addToolCall(ev); break;
+    case "tool_result": fillToolResult(ev); break;
+    case "mood": setMood(ev.mood); pop(); say(ev.reason); break;
+    case "plan": renderPlan(ev.plan, ev.completed); break;
+    case "notes": renderNotes(ev.notes); break;
+    case "badge":
+      addBadge(ev.badge); confetti(); toast(`${ev.badge.emoji} Badge unlocked: ${ev.badge.name}!`); break;
+    case "dice": showDice(ev); break;
+    case "stats": renderStats(ev, true); break;
+    case "error": addMsg("error", "⚠️ " + ev.text); setMood("confused"); break;
+    case "done": renderStats(ev, true); break;
+  }
+  keepTypingLast();
+  scrollDown();
+  await sleep(120); // a tiny pause so each step is visible
+}
+
+function setBusy(b) {
+  busy = b;
+  $("send").disabled = b;
+  $("personality").disabled = b;
+  $("reset").disabled = b;
+  $("avatar").classList.toggle("working", b);
+  $("send").textContent = b ? "Working…" : "Launch 🚀";
+}
+
+// ---------------------------------------------------------------- feed rendering
+function scrollDown() { const f = $("feed"); f.scrollTop = f.scrollHeight; }
+
+function addMsg(kind, text) {
+  const d = document.createElement("div");
+  d.className = `msg ${kind}`;
+  d.textContent = text;
+  $("feed").append(d); scrollDown();
+  return d;
+}
+
+function addTyping() {
+  const d = document.createElement("div");
+  d.className = "typing"; d.innerHTML = "<span></span><span></span><span></span>";
+  $("feed").append(d); scrollDown();
+  return d;
+}
+
+async function addAgentMsg(text) {
+  const d = document.createElement("div");
+  d.className = "msg agent";
+  d.innerHTML = `<div class="who"></div><div class="body"></div>`;
+  d.querySelector(".who").textContent = state.name;
+  $("feed").append(d);
+  const body = d.querySelector(".body");
+  // typewriter effect, then swap in formatted markdown
+  const step = Math.max(2, Math.ceil(text.length / 120));
+  for (let i = 0; i < text.length; i += step) {
+    body.textContent = text.slice(0, i);
+    scrollDown();
+    await sleep(12);
+  }
+  body.innerHTML = markdown(text);
+  scrollDown();
+}
+
+function addThought(text) {
+  const d = document.createElement("details");
+  d.className = "thought";
+  d.innerHTML = `<summary>💭 ${escapeHtml(state.name)} is thinking… (tap to peek)</summary><div></div>`;
+  d.querySelector("div").textContent = text;
+  $("feed").append(d);
+}
+
+function addToolCall(ev) {
+  const d = document.createElement("div");
+  d.className = "tool pending"; d.id = "tool-" + ev.id; d.dataset.name = ev.name;
+  const icon = TOOL_ICONS[ev.name] || "🛠️";
+  d.innerHTML = `<div class="head-line"><span>${icon}</span><span></span></div><div class="args"></div><div class="result"></div>`;
+  d.querySelector(".head-line span:last-child").textContent = ev.name.replace(/_/g, " ");
+  const args = Object.entries(ev.input || {}).map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`).join(" · ");
+  d.querySelector(".args").textContent = args;
+  $("feed").append(d);
+}
+
+function fillToolResult(ev) {
+  const d = document.getElementById("tool-" + ev.id);
+  if (!d) return;
+  d.classList.remove("pending");
+  const r = d.querySelector(".result");
+  r.classList.toggle("err", !!ev.error);
+  if (Array.isArray(ev.result)) {
+    r.innerHTML = ev.result.map((h) => `• <a href="${encodeURI(h.url)}" target="_blank" rel="noopener">${escapeHtml(h.title || h.url)}</a>`).join("<br>");
+  } else {
+    r.textContent = String(ev.result ?? "").slice(0, 400);
+  }
+}
+
+function showDice(ev) {
+  const last = $("feed").querySelector('.tool[data-name="roll_dice"]:not(.has-dice)');
+  if (!last) return;
+  last.classList.add("has-dice");
+  const row = document.createElement("div");
+  row.className = "dice-row";
+  for (const n of ev.rolls) {
+    const die = document.createElement("div");
+    die.className = "die"; die.textContent = n;
+    row.append(die);
+  }
+  last.append(row);
+}
+
+// ---------------------------------------------------------------- side panels
+function renderPlan(plan, completed) {
+  const ol = $("plan");
+  if (!plan || !plan.length) { ol.innerHTML = '<li class="empty">No active quest.</li>'; return; }
+  ol.innerHTML = "";
+  plan.forEach((s, i) => {
+    const li = document.createElement("li");
+    li.textContent = s.text;
+    if (s.done) li.classList.add("done");
+    if (completed === i + 1) li.classList.add("just-done");
+    ol.append(li);
+  });
+  if (completed && plan.every((s) => s.done)) { confetti(); toast("🗺️ Quest complete!"); }
+}
+
+function renderNotes(notes) {
+  const box = $("notes");
+  if (!notes || !notes.length) { box.innerHTML = '<p class="empty">Nothing saved yet.</p>'; return; }
+  box.innerHTML = "";
+  for (const n of notes) {
+    const d = document.createElement("div");
+    d.className = "note";
+    d.innerHTML = "<b></b><span></span>";
+    d.querySelector("b").textContent = n.title;
+    d.querySelector("span").textContent = n.content;
+    box.append(d);
+  }
+}
+
+function renderBadges(badges) {
+  $("badges").innerHTML = badges && badges.length ? "" : '<p class="empty">Impress your buddy to earn badges!</p>';
+  (badges || []).forEach(addBadge);
+}
+
+function addBadge(b) {
+  const box = $("badges");
+  box.querySelector(".empty")?.remove();
+  const d = document.createElement("div");
+  d.className = "badge"; d.title = b.reason;
+  d.innerHTML = '<span class="e"></span><span class="n"></span>';
+  d.querySelector(".e").textContent = b.emoji;
+  d.querySelector(".n").textContent = b.name;
+  box.append(d);
+}
+
+function renderStats(s, celebrate) {
+  const prevLevel = state.level;
+  state.level = s.level;
+  $("level").textContent = s.level;
+  $("xp-text").textContent = `${s.xp} XP`;
+  $("xp-bar").style.width = `${s.xp % 100}%`;
+  $("missions").textContent = s.missions;
+  if (celebrate && s.level > prevLevel) { confetti(); toast(`⭐ Level up! Your buddy is now level ${s.level}`); setMood("excited"); }
+}
+
+function setEnergy(left, max) {
+  $("energy-text").textContent = `${left} / ${max}`;
+  $("energy-bar").style.width = `${(left / max) * 100}%`;
+  $("energy-bar").classList.toggle("low", left / max < 0.3);
+}
+
+// ---------------------------------------------------------------- face
+function setMood(mood) {
+  const face = FACES[mood] || FACES.happy;
+  const av = $("avatar");
+  av.setAttribute("class", `avatar mood-${mood}${busy ? " working" : ""}`);
+  const mouth = av.querySelector(".mouth");
+  mouth.setAttribute("d", face.mouth);
+  mouth.style.fill = face.fill ? "var(--face)" : "none";
+  av.querySelectorAll(".eye").forEach((e) => e.setAttribute("ry", face.eye));
+  $("mood-text").textContent = mood;
+}
+
+function pop() {
+  const av = $("avatar");
+  av.classList.remove("pop"); void av.getBoundingClientRect(); av.classList.add("pop");
+}
+
+function say(text) {
+  if (!text) return;
+  const s = $("speech");
+  s.textContent = text; s.classList.remove("hidden");
+  clearTimeout(speechTimer);
+  speechTimer = setTimeout(() => s.classList.add("hidden"), 3500);
+}
+
+function toast(text) {
+  const t = $("toast");
+  t.textContent = text; t.classList.remove("hidden");
+  t.style.animation = "none"; void t.offsetWidth; t.style.animation = "";
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.classList.add("hidden"), 2800);
+}
+
+// ---------------------------------------------------------------- confetti
+function confetti() {
+  const c = $("confetti"), ctx = c.getContext("2d");
+  c.width = innerWidth; c.height = innerHeight;
+  const colors = ["#ff7ad9", "#7af0ff", "#ffd166", "#5ef2a0", "#c79bff"];
+  const bits = Array.from({ length: 140 }, () => ({
+    x: innerWidth / 2 + (Math.random() - 0.5) * 200, y: innerHeight / 3,
+    vx: (Math.random() - 0.5) * 14, vy: Math.random() * -14 - 4,
+    r: Math.random() * 6 + 4, rot: Math.random() * 6, color: colors[(Math.random() * colors.length) | 0],
+  }));
+  let frames = 0;
+  (function tick() {
+    ctx.clearRect(0, 0, c.width, c.height);
+    for (const b of bits) {
+      b.vy += 0.35; b.x += b.vx; b.y += b.vy; b.rot += 0.2;
+      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.rot);
+      ctx.fillStyle = b.color; ctx.fillRect(-b.r / 2, -b.r / 4, b.r, b.r / 2);
+      ctx.restore();
+    }
+    if (++frames < 150) requestAnimationFrame(tick); else ctx.clearRect(0, 0, c.width, c.height);
+  })();
+}
+
+// ---------------------------------------------------------------- tiny markdown
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+}
+function inline(s) {
+  return s
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+    .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<i>$2</i>");
+}
+function markdown(src) {
+  const parts = escapeHtml(src).split(/```(?:\w+)?\n?/);
+  return parts.map((part, i) => {
+    if (i % 2) return `<pre><code>${part}</code></pre>`;
+    const out = []; let list = null;
+    for (const line of part.split("\n")) {
+      const m = line.match(/^\s*(?:[-*•]|\d+\.)\s+(.*)/);
+      if (m) { if (!list) { list = []; } list.push(`<li>${inline(m[1])}</li>`); continue; }
+      if (list) { out.push(`<ul>${list.join("")}</ul>`); list = null; }
+      const h = line.match(/^#{1,4}\s+(.*)/);
+      if (h) out.push(`<p><b>${inline(h[1])}</b></p>`);
+      else if (line.trim()) out.push(`<p>${inline(line)}</p>`);
+    }
+    if (list) out.push(`<ul>${list.join("")}</ul>`);
+    return out.join("");
+  }).join("");
+}
+
+init();

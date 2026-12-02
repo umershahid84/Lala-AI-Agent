@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AgentPlay</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🤖</text></svg>">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <canvas id="confetti"></canvas>
+
+  <header class="topbar">
+    <div class="logo">Agent<span>Play</span></div>
+    <div class="controls">
+      <label>Buddy
+        <select id="personality"></select>
+      </label>
+      <label title="How hard the agent thinks">Brain power
+        <select id="effort">
+          <option value="low">🐇 Quick</option>
+          <option value="medium" selected>🧠 Balanced</option>
+          <option value="high">🔬 Deep</option>
+          <option value="xhigh">🚀 Max focus</option>
+        </select>
+      </label>
+      <label class="toggle" title="Let the agent search the web">
+        <input type="checkbox" id="web"> 🌐 Internet
+      </label>
+      <button id="reset" class="ghost" title="New conversation (keeps XP and badges)">↺ New chat</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Left: the buddy -->
+    <aside class="panel buddy">
+      <div class="avatar-wrap">
+        <div id="hat" class="hat"></div>
+        <svg id="avatar" class="avatar mood-happy" viewBox="0 0 200 200" aria-label="agent face">
+          <line x1="100" y1="22" x2="100" y2="45" class="antenna"/>
+          <circle cx="100" cy="18" r="9" class="antenna-tip"/>
+          <rect x="30" y="45" width="140" height="120" rx="38" class="head"/>
+          <rect x="45" y="62" width="110" height="78" rx="26" class="screen"/>
+          <g class="eyes">
+            <ellipse cx="78" cy="95" rx="11" ry="13" class="eye"/>
+            <ellipse cx="122" cy="95" rx="11" ry="13" class="eye"/>
+          </g>
+          <g class="brows">
+            <line x1="64" y1="74" x2="90" y2="74" class="brow left"/>
+            <line x1="110" y1="74" x2="136" y2="74" class="brow right"/>
+          </g>
+          <path class="mouth" d="M80 120 Q100 136 120 120"/>
+          <circle cx="58" cy="118" r="7" class="cheek"/>
+          <circle cx="142" cy="118" r="7" class="cheek"/>
+        </svg>
+        <div id="speech" class="speech hidden"></div>
+      </div>
+      <h2 id="buddy-name">Bolt</h2>
+      <div class="mood-label">Mood: <b id="mood-text">happy</b></div>
+
+      <div class="meter">
+        <div class="meter-label"><span>⚡ Energy</span><span id="energy-text">12 / 12</span></div>
+        <div class="bar"><div id="energy-bar" class="fill energy" style="width:100%"></div></div>
+      </div>
+      <div class="meter">
+        <div class="meter-label"><span>⭐ Level <b id="level">1</b></span><span id="xp-text">0 XP</span></div>
+        <div class="bar"><div id="xp-bar" class="fill xp" style="width:0%"></div></div>
+      </div>
+      <div class="missions">🏁 Missions run: <b id="missions">0</b></div>
+
+      <h3>🏅 Badges</h3>
+      <div id="badges" class="badges"><p class="empty">Impress your buddy to earn badges!</p></div>
+    </aside>
+
+    <!-- Center: chat -->
+    <section class="panel chat">
+      <div id="feed" class="feed">
+        <div class="welcome">
+          <div class="big">👋</div>
+          <h1>Give your agent a mission!</h1>
+          <p>It plans, uses tools, rolls dice, does math, takes notes and changes its mood &mdash; all on its own.
+             Watch every step unfold below.</p>
+        </div>
+      </div>
+      <div id="chips" class="chips"></div>
+      <form id="composer" class="composer">
+        <textarea id="input" rows="1" placeholder="e.g. Plan a pirate-themed game night for 6 friends..." autocomplete="off"></textarea>
+        <button id="send" type="submit">Launch 🚀</button>
+      </form>
+    </section>
+
+    <!-- Right: quest log + notes -->
+    <aside class="panel side">
+      <h3>🗺️ Quest log</h3>
+      <ol id="plan" class="plan"><li class="empty">No active quest.</li></ol>
+      <h3>📒 Notepad</h3>
+      <div id="notes" class="notes"><p class="empty">Nothing saved yet.</p></div>
+    </aside>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

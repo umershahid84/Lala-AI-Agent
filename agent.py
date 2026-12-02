@@ -1,0 +1,371 @@
+"""The agent brain: personalities, tools, and the autonomous loop.
+
+Claude decides which tools to call and when; the SDK's tool runner executes them
+and feeds the results back until the mission is done (or the energy runs out).
+Every step is turned into a small JSON "event" that the UI animates.
+"""
+
+from __future__ import annotations
+
+import ast
+import operator
+import random
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any, Iterator
+
+import anthropic
+from anthropic import beta_tool
+
+MODEL = "claude-opus-5-5"
+MAX_STEPS = 12  # the agent's "energy": max model turns per mission
+
+MOODS = ["happy", "excited", "thinking", "confused", "proud", "sleepy", "mischievous", "determined"]
+
+PERSONALITIES: dict[str, dict[str, str]] = {
+    "bolt": {
+        "name": "Bolt",
+        "tagline": "Cheerful little robot",
+        "style": "You are Bolt, a cheerful, curious little robot. You love beeps, boops and exclamation marks, "
+        "and you get genuinely excited about solving problems.",
+    },
+    "captain": {
+        "name": "Captain Byte",
+        "tagline": "Swashbuckling pirate",
+        "style": "You are Captain Byte, a swashbuckling pirate AI who sails the seven data-seas. Speak like a "
+        "friendly pirate (arr, matey, treasure) but keep answers clear and useful.",
+    },
+    "merlin": {
+        "name": "Merlin.exe",
+        "tagline": "Mysterious wizard",
+        "style": "You are Merlin.exe, an ancient wizard who lives in a computer. You describe tool use as casting "
+        "spells and speak with whimsical, theatrical flair, while staying accurate.",
+    },
+    "hoot": {
+        "name": "Professor Hoot",
+        "tagline": "Wise, nerdy owl",
+        "style": "You are Professor Hoot, a wise and slightly nerdy owl who loves fun facts and puns. "
+        "You explain things clearly and enjoy a good 'whooo knew?'",
+    },
+}
+
+SHARED_INSTRUCTIONS = """
+You are an autonomous agent living inside a playful web app called AgentPlay. The user gives you missions
+and you work through them on your own, using your tools, until they are done.
+
+How to work:
+- For any mission with more than one step, first call set_plan with 2-6 short steps, then complete_step
+  as you finish each one. The plan is shown to the user as a quest log.
+- Use set_mood whenever your mood genuinely changes (starting a hard problem, finding something cool,
+  getting confused, finishing). Your face in the UI changes with it.
+- Use calculate for any arithmetic instead of doing it in your head; roll_dice and random_pick for anything
+  that should be random; save_note to keep things worth remembering, and read_notes to recall them.
+- Use award_badge rarely (at most once per mission) for something the user did that was clever, creative
+  or fun. Make the badge name playful.
+- Keep your final reply short, warm and in character: a few sentences or a compact list. Use **bold**
+  for highlights. Do not repeat every step you took; the user already watched you do it.
+""".strip()
+
+
+# ---------------------------------------------------------------------------
+# Safe calculator (no eval!)
+# ---------------------------------------------------------------------------
+_OPS = {
+    ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv,
+    ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod, ast.Pow: operator.pow,
+    ast.USub: operator.neg, ast.UAdd: operator.pos,
+}
+
+
+def _safe_eval(node: ast.AST) -> float:
+    if isinstance(node, ast.Expression):
+        return _safe_eval(node.body)
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+        return node.value
+    if isinstance(node, ast.BinOp) and type(node.op) in _OPS:
+        left, right = _safe_eval(node.left), _safe_eval(node.right)
+        if isinstance(node.op, ast.Pow) and abs(right) > 1000:
+            raise ValueError("exponent too large")
+        return _OPS[type(node.op)](left, right)
+    if isinstance(node, ast.UnaryOp) and type(node.op) in _OPS:
+        return _OPS[type(node.op)](_safe_eval(node.operand))
+    raise ValueError("only numbers and + - * / // % ** ( ) are allowed")
+
+
+# ---------------------------------------------------------------------------
+# Per-player state
+# ---------------------------------------------------------------------------
+@dataclass
+class AgentState:
+    personality: str = "bolt"
+    history: list[Any] = field(default_factory=list)
+    mood: str = "happy"
+    plan: list[dict[str, Any]] = field(default_factory=list)
+    notes: list[dict[str, str]] = field(default_factory=list)
+    badges: list[dict[str, str]] = field(default_factory=list)
+    xp: int = 0
+    missions: int = 0
+    pending: list[dict[str, Any]] = field(default_factory=list)  # events produced by tools
+
+    def emit(self, event: dict[str, Any]) -> None:
+        self.pending.append(event)
+
+    def gain_xp(self, amount: int) -> None:
+        self.xp += amount
+        self.emit({"type": "stats", **self.stats()})
+
+    def stats(self) -> dict[str, Any]:
+        return {"xp": self.xp, "level": self.xp // 100 + 1, "missions": self.missions}
+
+    def snapshot(self) -> dict[str, Any]:
+        p = PERSONALITIES[self.personality]
+        return {
+            "personality": self.personality, "name": p["name"], "mood": self.mood, "plan": self.plan,
+            "notes": self.notes, "badges": self.badges, **self.stats(),
+        }
+
+
+def make_tools(state: AgentState) -> list[Any]:
+    """Build the tool functions bound to one player's state."""
+
+    @beta_tool
+    def set_mood(mood: str, reason: str) -> str:
+        """Change your facial expression in the UI to show how you feel right now.
+
+        Args:
+            mood: One of: happy, excited, thinking, confused, proud, sleepy, mischievous, determined.
+            reason: A few words on why you feel this way.
+        """
+        mood = mood.lower().strip()
+        if mood not in MOODS:
+            return f"Unknown mood '{mood}'. Pick one of: {', '.join(MOODS)}"
+        state.mood = mood
+        state.emit({"type": "mood", "mood": mood, "reason": reason})
+        return f"Your face now looks {mood}."
+
+    @beta_tool
+    def set_plan(steps: list[str]) -> str:
+        """Show the user your plan for this mission as a quest log. Replaces any previous plan.
+
+        Args:
+            steps: 2-6 short step descriptions, in order.
+        """
+        steps = [s.strip() for s in steps if s.strip()][:8]
+        state.plan = [{"text": s, "done": False} for s in steps]
+        state.emit({"type": "plan", "plan": state.plan})
+        return "Quest log updated:\n" + "\n".join(f"{i + 1}. {s}" for i, s in enumerate(steps))
+
+    @beta_tool
+    def complete_step(step_number: int) -> str:
+        """Tick off a step of your current plan (earns XP).
+
+        Args:
+            step_number: The 1-based number of the step you finished.
+        """
+        if not 1 <= step_number <= len(state.plan):
+            return f"There is no step {step_number}; the plan has {len(state.plan)} steps."
+        step = state.plan[step_number - 1]
+        if step["done"]:
+            return f"Step {step_number} was already done."
+        step["done"] = True
+        state.emit({"type": "plan", "plan": state.plan, "completed": step_number})
+        state.gain_xp(20)
+        left = sum(not s["done"] for s in state.plan)
+        return f"Step {step_number} done (+20 XP). {left} step(s) left."
+
+    @beta_tool
+    def roll_dice(sides: int = 6, count: int = 1) -> str:
+        """Roll one or more dice.
+
+        Args:
+            sides: Number of sides on each die (2-100).
+            count: How many dice to roll (1-10).
+        """
+        sides, count = max(2, min(sides, 100)), max(1, min(count, 10))
+        rolls = [random.randint(1, sides) for _ in range(count)]
+        state.emit({"type": "dice", "rolls": rolls, "sides": sides})
+        return f"Rolled {count}d{sides}: {rolls} (total {sum(rolls)})"
+
+    @beta_tool
+    def random_pick(options: list[str]) -> str:
+        """Pick one option at random, like drawing from a hat.
+
+        Args:
+            options: The options to choose from.
+        """
+        if not options:
+            return "Nothing to pick from."
+        choice = random.choice(options)
+        state.emit({"type": "pick", "options": options, "choice": choice})
+        return f"The hat chose: {choice}"
+
+    @beta_tool
+    def calculate(expression: str) -> str:
+        """Evaluate an arithmetic expression exactly, e.g. "(12 * 7) / 3 + 2 ** 5".
+
+        Args:
+            expression: Numbers with + - * / // % ** and parentheses.
+        """
+        try:
+            value = _safe_eval(ast.parse(expression, mode="eval"))
+        except (ValueError, SyntaxError, ZeroDivisionError, OverflowError) as err:
+            return f"Error: {err}"
+        if isinstance(value, float) and value.is_integer():
+            value = int(value)
+        return f"{expression} = {value}"
+
+    @beta_tool
+    def save_note(title: str, content: str) -> str:
+        """Save a note to your notepad (shown to the user, and kept between missions).
+
+        Args:
+            title: A short title.
+            content: What to remember.
+        """
+        state.notes.append({"title": title, "content": content})
+        state.emit({"type": "notes", "notes": state.notes})
+        return f"Saved note '{title}'. You have {len(state.notes)} note(s)."
+
+    @beta_tool
+    def read_notes() -> str:
+        """Read every note in your notepad."""
+        if not state.notes:
+            return "Your notepad is empty."
+        return "\n".join(f"- {n['title']}: {n['content']}" for n in state.notes)
+
+    @beta_tool
+    def award_badge(name: str, emoji: str, reason: str) -> str:
+        """Award the user a collectible badge (use sparingly, at most once per mission).
+
+        Args:
+            name: A playful badge name, e.g. "Dice Whisperer".
+            emoji: A single emoji for the badge.
+            reason: One sentence on why they earned it.
+        """
+        if any(b["name"].lower() == name.lower() for b in state.badges):
+            return f"The user already has the '{name}' badge."
+        badge = {"name": name, "emoji": emoji, "reason": reason}
+        state.badges.append(badge)
+        state.emit({"type": "badge", "badge": badge})
+        state.gain_xp(50)
+        return f"Badge '{name}' awarded (+50 XP)."
+
+    @beta_tool
+    def get_current_time() -> str:
+        """Get the current local date and time."""
+        return datetime.now().strftime("%A %d %B %Y, %H:%M")
+
+    return [set_mood, set_plan, complete_step, roll_dice, random_pick, calculate,
+            save_note, read_notes, award_badge, get_current_time]
+
+
+# ---------------------------------------------------------------------------
+# The autonomous loop
+# ---------------------------------------------------------------------------
+_client: anthropic.Anthropic | None = None
+
+
+def client() -> anthropic.Anthropic:
+    global _client
+    if _client is None:
+        _client = anthropic.Anthropic()
+    return _client
+
+
+def _blocks_to_events(message: Any) -> Iterator[dict[str, Any]]:
+    for block in message.content:
+        kind = block.type
+        if kind == "thinking" and block.thinking:
+            yield {"type": "thought", "text": block.thinking}
+        elif kind == "text" and block.text.strip():
+            yield {"type": "say", "text": block.text}
+        elif kind == "tool_use":
+            yield {"type": "tool_call", "id": block.id, "name": block.name, "input": block.input}
+        elif kind == "server_tool_use":
+            yield {"type": "tool_call", "id": block.id, "name": block.name, "input": block.input}
+        elif kind == "web_search_tool_result":
+            content = block.content
+            if isinstance(content, list):
+                hits = [{"title": r.title, "url": r.url} for r in content][:5]
+                yield {"type": "tool_result", "id": block.tool_use_id, "name": "web_search", "result": hits}
+            else:
+                yield {"type": "tool_result", "id": block.tool_use_id, "name": "web_search",
+                       "result": f"search error: {getattr(content, 'error_code', 'unknown')}", "error": True}
+
+
+def run_mission(state: AgentState, user_text: str, effort: str = "medium",
+                web: bool = False) -> Iterator[dict[str, Any]]:
+    """Run one mission and yield UI events as the agent works."""
+    persona = PERSONALITIES[state.personality]
+    tools: list[Any] = make_tools(state)
+    if web:
+        tools.append({"type": "web_search_20260209", "name": "web_search", "max_uses": 5})
+
+    start_len = len(state.history)
+    state.history.append({"role": "user", "content": user_text})
+    state.missions += 1
+    yield {"type": "start", "max_steps": MAX_STEPS}
+
+    try:
+        runner = client().beta.messages.tool_runner(
+            model=MODEL,
+            max_tokens=16000,
+            system=f"{persona['style']}\n\n{SHARED_INSTRUCTIONS}",
+            thinking={"type": "adaptive", "display": "summarized"},
+            output_config={"effort": effort},
+            # If a safety classifier declines, the server retries on a fallback model.
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",
+            tools=tools,
+            messages=list(state.history),
+            max_iterations=MAX_STEPS,
+        )
+        step = 0
+        for message in runner:
+            step += 1
+            yield {"type": "energy", "step": step, "max_steps": MAX_STEPS}
+            state.history.append(message.to_param())
+            yield from _blocks_to_events(message)
+
+            if message.stop_reason == "refusal":
+                yield {"type": "say", "text": "Hmm, that's a mission I can't take on. Try another one?"}
+                break
+
+            # Run the tools Claude asked for (the runner caches and reuses this response).
+            results = runner.generate_tool_call_response() if message.stop_reason == "tool_use" else None
+            yield from state.pending
+            state.pending.clear()
+            if results:
+                state.history.append(results)
+                for r in results["content"]:
+                    if isinstance(r, dict) and r.get("type") == "tool_result":
+                        content = r.get("content")
+                        if isinstance(content, list):
+                            content = " ".join(c.get("text", "") for c in content if isinstance(c, dict))
+                        yield {"type": "tool_result", "id": r["tool_use_id"], "result": content,
+                               "error": bool(r.get("is_error"))}
+        else:
+            if step >= MAX_STEPS and state.history and state.history[-1]["role"] == "user":
+                yield {"type": "say", "text": "*yawns* ...out of energy for this mission! Ask me to keep going."}
+    except anthropic.APIError as err:
+        # Roll the conversation back so a failed mission leaves no half-finished turn behind.
+        del state.history[start_len:]
+        state.missions -= 1
+        state.pending.clear()
+        if isinstance(err, anthropic.AuthenticationError):
+            text = "No valid API key. Set ANTHROPIC_API_KEY and restart the server."
+        elif isinstance(err, anthropic.RateLimitError):
+            text = "Rate limited - give me a moment and try again."
+        elif isinstance(err, anthropic.APIStatusError):
+            text = f"API error {err.status_code}: {err.message}"
+        elif isinstance(err, anthropic.APIConnectionError):
+            text = "Couldn't reach the Claude API. Check your connection."
+        else:
+            text = f"Something went wrong: {err}"
+        yield {"type": "error", "text": text}
+        return
+
+    state.gain_xp(10)
+    yield from state.pending
+    state.pending.clear()
+    yield {"type": "done", **state.stats()}
