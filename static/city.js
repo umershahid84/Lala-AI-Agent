@@ -376,7 +376,7 @@
   function newWalker(anywhere) {
     const shops = city.places.filter((p) => p.kind !== "home");
     const from = pick(shops), to = pick(shops.filter((p) => p !== from));
-    const w = { shirt: pick(SHIRTS), path: bfs(from.door, to.door), seg: 0, t: 0, x: from.door[0], y: from.door[1],
+    const w = { shirt: pick(SHIRTS), pants: pick(["#3d4a63", "#2e3b2e", "#5a4632", "#222831", "#6b6f80"]), path: bfs(from.door, to.door), seg: 0, t: 0, x: from.door[0], y: from.door[1],
       dir: [1, 0], speed: rand(0.75, 1.05), fade: 0, leaving: false, dog: Math.random() < 0.15, waiting: false };
     if (anywhere && w.path.length > 2) { w.seg = (Math.random() * (w.path.length - 1)) | 0; [w.x, w.y] = w.path[w.seg]; }
     else w.fade = 0.01; // appear out of the door
@@ -474,33 +474,49 @@
     ctx.restore();
   }
 
-  function drawBow(x, y, s) {
-    ctx.fillStyle = "#ff4fa3";
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - s, y - s * 0.7); ctx.lineTo(x - s, y + s * 0.7); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + s, y - s * 0.7); ctx.lineTo(x + s, y + s * 0.7); ctx.fill();
-    ctx.beginPath(); ctx.arc(x, y, s * 0.3, 0, 7); ctx.fill();
+  // Lala's look: blue tee, dark trousers, orange cap, shades, blue car with a stripe
+  const LALA = { shirt: "#2f9bff", pants: "#1f2a44", cap: "#ff8c1a", car: "#1e88e5", tag: "#1e88e5", route: "#ffb020" };
+
+  function drawCap(x, y, s, color, facing = 1) {
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(x, y, s, Math.PI, 0); ctx.fill();                 // crown
+    ctx.fillRect(x - s * 0.15 + facing * s * 0.55, y - s * 0.18, s * 1.1, s * 0.3); // brim
+    ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(x, y - s * 0.45, s * 0.18, 0, 7); ctx.fill(); // button
   }
 
   function drawLalaCar(x, y, ang, night) {
-    drawVehicle({ type: "car", len: 0.95, color: "#ff7ad9", v: lala.waiting ? 0 : 9, cruise: 4 }, x, y, ang, night);
-    ctx.fillStyle = "#ffd9b8"; ctx.beginPath(); ctx.arc(x, y - T * 0.05, T * 0.17, 0, 7); ctx.fill();
-    ctx.fillStyle = "#3a2a2a"; ctx.beginPath(); ctx.arc(x, y - T * 0.12, T * 0.17, Math.PI, 0); ctx.fill();
-    drawBow(x + T * 0.12, y - T * 0.25, T * 0.12);
+    drawVehicle({ type: "car", len: 0.95, color: LALA.car, v: lala.waiting ? 0 : 9, cruise: 4 }, x, y, ang, night);
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang);                           // racing stripe
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(-T * 0.47, -T * 0.04, T * 0.94, T * 0.08);
+    ctx.restore();
+    ctx.fillStyle = "#e0ac80"; ctx.beginPath(); ctx.arc(x, y - T * 0.05, T * 0.16, 0, 7); ctx.fill();
+    drawCap(x, y - T * 0.1, T * 0.17, LALA.cap, Math.cos(ang) >= 0 ? 1 : -1);
   }
 
-  function drawPerson(x, y, shirt, time, moving, isLala = false, alpha = 1) {
+  function drawPerson(x, y, shirt, time, moving, isLala = false, alpha = 1, pants = "#3d4a63") {
     const s = isLala ? T * 0.95 : T * 0.55;
     const swing = moving ? Math.sin(time * 11) * s * 0.12 : 0;
     ctx.globalAlpha = alpha;
     ctx.fillStyle = "#00000044"; ctx.beginPath(); ctx.ellipse(x, y + s * 0.42, s * 0.25, s * 0.08, 0, 0, 7); ctx.fill();
-    ctx.strokeStyle = "#3a2a2a"; ctx.lineWidth = Math.max(1.2, s * 0.08); ctx.lineCap = "round";
-    ctx.beginPath(); ctx.moveTo(x - s * 0.07, y + s * 0.15); ctx.lineTo(x - s * 0.07 + swing, y + s * 0.4);
-    ctx.moveTo(x + s * 0.07, y + s * 0.15); ctx.lineTo(x + s * 0.07 - swing, y + s * 0.4); ctx.stroke();
-    ctx.fillStyle = shirt;
-    ctx.beginPath(); ctx.moveTo(x, y - s * 0.18); ctx.lineTo(x - s * 0.2, y + s * 0.2); ctx.lineTo(x + s * 0.2, y + s * 0.2); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = "#ffd9b8"; ctx.beginPath(); ctx.arc(x, y - s * 0.3, s * 0.15, 0, 7); ctx.fill();
-    ctx.fillStyle = isLala ? "#3a2a2a" : "#5b4636"; ctx.beginPath(); ctx.arc(x, y - s * 0.34, s * 0.15, Math.PI * 1.05, Math.PI * 1.95); ctx.fill();
-    if (isLala) drawBow(x + s * 0.12, y - s * 0.46, s * 0.1);
+    // legs (trousers) and shoes
+    ctx.strokeStyle = isLala ? LALA.pants : pants; ctx.lineWidth = Math.max(1.6, s * 0.11); ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(x - s * 0.07, y + s * 0.12); ctx.lineTo(x - s * 0.07 + swing, y + s * 0.38);
+    ctx.moveTo(x + s * 0.07, y + s * 0.12); ctx.lineTo(x + s * 0.07 - swing, y + s * 0.38); ctx.stroke();
+    // arms
+    ctx.strokeStyle = "#e0ac80"; ctx.lineWidth = Math.max(1.2, s * 0.07);
+    ctx.beginPath(); ctx.moveTo(x - s * 0.17, y - s * 0.1); ctx.lineTo(x - s * 0.2 - swing * 0.6, y + s * 0.12);
+    ctx.moveTo(x + s * 0.17, y - s * 0.1); ctx.lineTo(x + s * 0.2 + swing * 0.6, y + s * 0.12); ctx.stroke();
+    // t-shirt torso
+    ctx.fillStyle = isLala ? LALA.shirt : shirt;
+    roundRect(ctx, x - s * 0.18, y - s * 0.17, s * 0.36, s * 0.34, s * 0.08); ctx.fill();
+    // head + short hair
+    ctx.fillStyle = "#e0ac80"; ctx.beginPath(); ctx.arc(x, y - s * 0.3, s * 0.14, 0, 7); ctx.fill();
+    if (isLala) {
+      drawCap(x, y - s * 0.36, s * 0.15, LALA.cap);
+      ctx.fillStyle = "#111"; ctx.fillRect(x - s * 0.1, y - s * 0.32, s * 0.2, s * 0.05);   // shades
+    } else {
+      ctx.fillStyle = "#4a3426"; ctx.beginPath(); ctx.arc(x, y - s * 0.34, s * 0.14, Math.PI * 1.05, Math.PI * 1.95); ctx.fill();
+    }
     ctx.globalAlpha = 1;
   }
 
@@ -570,7 +586,7 @@
     // route line
     if (route && route.path.length > 1) {
       ctx.lineCap = "round"; ctx.lineJoin = "round";
-      ctx.strokeStyle = route.status === "pending" ? "#ff7ad9" : "#ff4fa3";
+      ctx.strokeStyle = LALA.route;
       ctx.lineWidth = T * 0.24; ctx.setLineDash(route.status === "pending" ? [T * 0.4, T * 0.35] : []);
       ctx.lineDashOffset = -time * T * 1.5;
       ctx.globalAlpha = 0.85;
@@ -586,7 +602,7 @@
     for (const w of walkers) {
       const rt = rightOf(w.dir);
       const x = px(w.x) + rt[0] * T * 0.4, y = py(w.y) + rt[1] * T * 0.4;
-      drawPerson(x, y, w.shirt, time + w.speed * 7, !w.waiting, false, Math.max(0, Math.min(1, w.fade || 1)));
+      drawPerson(x, y, w.shirt, time + w.speed * 7, !w.waiting, false, Math.max(0, Math.min(1, w.fade || 1)), w.pants);
       if (w.dog) { ctx.font = `${T * 0.42}px serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("🐕", x - w.dir[0] * T * 0.35, y - w.dir[1] * T * 0.35 + T * 0.12); }
     }
 
@@ -604,7 +620,7 @@
     const lrt = rightOf(lala.dir);
     let lx = px(lala.x), ly = py(lala.y);
     if (lala.mode === "drive") { lx += lrt[0] * T * 0.2; ly += lrt[1] * T * 0.2; drawLalaCar(lx, ly, Math.atan2(lala.dir[1], lala.dir[0]), night); }
-    else { lx += lrt[0] * T * 0.36; ly += lrt[1] * T * 0.36; drawPerson(lx, ly, "#ff7ad9", time, lala.path.length > 0 && !lala.waiting, true); }
+    else { lx += lrt[0] * T * 0.36; ly += lrt[1] * T * 0.36; drawPerson(lx, ly, LALA.shirt, time, lala.path.length > 0 && !lala.waiting, true); }
 
     drawSignals();
 
@@ -624,7 +640,7 @@
     // Lala's name tag & speech bubble
     ctx.font = `800 ${Math.max(9, T * 0.42)}px Nunito, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     const ny = Math.max(T * 0.35, ly - T * 1.05);
-    ctx.fillStyle = "#ff4fa3"; const nw = ctx.measureText("Lala").width + T * 0.5;
+    ctx.fillStyle = LALA.tag; const nw = ctx.measureText("Lala").width + T * 0.5;
     roundRect(ctx, lx - nw / 2, ny - T * 0.28, nw, T * 0.56, T * 0.28); ctx.fill();
     ctx.fillStyle = "#fff"; ctx.fillText("Lala", lx, ny + 1);
     if (speech && speech.until > time) {

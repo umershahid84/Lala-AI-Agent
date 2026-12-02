@@ -125,7 +125,7 @@
 
   function renderJournal(entries) {
     $("journal").innerHTML = entries.length ? entries.map((j) => `
-      <div class="row journal-${j.source}"><span>${j.source === "system" ? "⚙️" : "🎀"}</span>
+      <div class="row journal-${j.source}"><span>${j.source === "system" ? "⚙️" : "🧢"}</span>
         <div>${esc(j.text)}<small>${timeLabel(j.time)}</small></div></div>`).join("")
       : '<p class="empty">Lala hasn\'t written anything yet. Let him trade!</p>';
   }

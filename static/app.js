@@ -1,8 +1,8 @@
 // AgentPlay front end: streams agent events and animates them.
 const $ = (id) => document.getElementById(id);
 
-const HATS = { lala: "🎀", bolt: "", captain: "🏴‍☠️", merlin: "🧙", hoot: "🎓" };
-const FACE_COLORS = { lala: "#ff9ee6", bolt: "#7af0ff", captain: "#ffd166", merlin: "#c79bff", hoot: "#9cf29c" };
+const HATS = { lala: "🧢", bolt: "", captain: "🏴‍☠️", merlin: "🧙", hoot: "🎓" };
+const FACE_COLORS = { lala: "#4fc3f7", bolt: "#7af0ff", captain: "#ffd166", merlin: "#c79bff", hoot: "#9cf29c" };
 // mouth path + eye height per mood (set as SVG attributes so every browser animates them)
 const FACES = {
   happy:       { mouth: "M80 120 Q100 136 120 120", eye: 13, fill: false },
