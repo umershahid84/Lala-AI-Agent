@@ -2,3 +2,4 @@ anthropic>=2.16.0
 fastapi>=0.110
 uvicorn>=0.29
 mcp>=2.3.0
+tzdata>=2024.1  # time zones on Windows (US/Eastern market hours)
