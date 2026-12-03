@@ -90,3 +90,10 @@ def set_location(pid: str, location: dict) -> None:
         if pid in data:
             data[pid]["location"] = {k: location[k] for k in ("lat", "lon", "label") if k in location}
             _save(data)
+
+
+def delete(pid: str) -> None:
+    with _lock:
+        data = _load()
+        if data.pop(pid, None) is not None:
+            _save(data)

@@ -235,18 +235,41 @@
     const current = window.getPlayerId();
     const ordered = [...profiles].sort((a, b) => (b.player_id === current) - (a.player_id === current));
     for (const p of ordered) {
+      const row = document.createElement("div");
+      row.className = "person-row";
       const b = document.createElement("button");
       b.className = "person";
       b.innerHTML = `<span>🙂</span><b></b>`;
       b.querySelector("b").textContent = `I'm ${p.name}`;
       b.onclick = () => choose(p.player_id, p.name);
-      people.append(b);
+      const del = document.createElement("button");
+      del.className = "person-del";
+      del.type = "button";
+      del.title = `Remove ${p.name}`;
+      del.setAttribute("aria-label", `Remove ${p.name}`);
+      del.textContent = "🗑";
+      del.onclick = () => confirmRemove(row, p);
+      row.append(b, del);
+      people.append(row);
     }
     const add = document.createElement("button");
     add.className = "person new";
     add.innerHTML = "<span>➕</span><b>Someone new</b>";
     add.onclick = () => askName(profiles.some((p) => p.player_id === current) ? "" : current);
     people.append(add);
+  }
+
+  function confirmRemove(row, p) {
+    row.classList.add("confirm");
+    row.innerHTML = `<div class="person-confirm"><span></span>
+      <button type="button" class="yes">Remove</button><button type="button" class="no">Keep</button></div>`;
+    row.querySelector("span").textContent = `Remove ${p.name} and everything Lala learned about them?`;
+    row.querySelector(".no").onclick = () => showWelcome();
+    row.querySelector(".yes").onclick = async () => {
+      await fetch(`/api/profile/${p.player_id}`, { method: "DELETE" });
+      if (p.player_id === window.getPlayerId()) setName(null);
+      showWelcome();
+    };
   }
 
   function askName(pid) {

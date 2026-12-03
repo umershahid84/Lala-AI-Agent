@@ -136,7 +136,7 @@ async function launch(opts = {}) {
       method: "POST", headers: { "Content-Type": "application/json" }, signal: missionAbort.signal,
       body: JSON.stringify({ player_id: state.player_id, message: text, effort: $("effort").value,
                              web: $("web").checked, trade_session: !!opts.tradeSession, brain: $("brain").value,
-                             world: window.getWorld?.() || "real" }),
+                             world: window.getWorld?.() || "real", location: window.realMap?.location?.() || null }),
     });
     if (!res.ok) throw new Error((await res.json()).detail || res.statusText);
     const reader = res.body.getReader();

@@ -144,6 +144,8 @@
     try {
       const r = await (await fetch(`/api/real?player_id=${window.getPlayerId()}`)).json();
       if (r.location) setLoc(r.location, true);
+      else if (loc) sendLocation({ lat: loc.lat, lon: loc.lon }).catch(() => {});  // new person, same place: tell Lala
+      asked = false;  // check the browser location again for this person
       // already allowed in this browser? refresh silently so "near me" means where you are today
       const perm = await navigator.permissions?.query({ name: "geolocation" }).catch(() => null);
       if (perm?.state === "granted" && !asked) { asked = true; locate(true); }
@@ -251,6 +253,7 @@
     requireLocation,
     promptIfNeeded() { if (world === "real" && !loc) requireLocation(); },
     hasLocation: () => !!loc,
+    location: () => (loc ? { lat: loc.lat, lon: loc.lon, label: loc.label } : null),
     places: showPlaces,
     route: routeCard,
     setLocation: (g) => setLoc(g),

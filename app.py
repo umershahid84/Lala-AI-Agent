@@ -136,6 +136,7 @@ class MissionRequest(BaseModel):
     trade_session: bool = False
     brain: str = "claude"
     world: str = "real"
+    location: dict | None = None  # the browser's current {lat, lon, label}, so Lala always knows where you are
 
 
 class ResetRequest(BaseModel):
@@ -213,6 +214,13 @@ def mission(req: MissionRequest) -> StreamingResponse:
     # A trade session always runs as Lala with a clean slate; chat keeps its own history.
     state = AgentState(personality="lala") if req.trade_session else player(req.player_id)
     needs_trade_lock = state.personality == "lala"
+    loc = req.location or {}
+    if isinstance(loc.get("lat"), (int, float)) and isinstance(loc.get("lon"), (int, float)):
+        if (loc["lat"], loc["lon"]) != (state.real.get("lat"), state.real.get("lon")):
+            state.real.update({"lat": float(loc["lat"]), "lon": float(loc["lon"]),
+                               "label": str(loc.get("label") or "")[:120] or f"{loc['lat']:.4f}, {loc['lon']:.4f}"})
+            if state.player_id:
+                profiles.set_location(state.player_id, state.real)
 
     # The answer runs in its own worker thread, which always finishes and cleans up (busy flag, locks)
     # even if the browser goes away; the response just relays its events. If the browser disconnects
@@ -348,6 +356,20 @@ def save_profile(req: ProfileRequest) -> dict:
         raise HTTPException(400, str(err)) from err
     player(pid).player_id = pid
     return prof
+
+
+@app.delete("/api/profile/{player_id}")
+def delete_profile(player_id: str) -> dict:
+    """Remove a person: their name, saved location and everything Lala learned about them."""
+    from memory import forget_person
+
+    if not profiles.valid_pid(player_id):
+        raise HTTPException(404, "no such person")
+    profiles.delete(player_id)
+    forget_person(player_id)
+    with _lock:
+        _players.pop(player_id, None)
+    return {"profiles": profiles.list_profiles()}
 
 
 @app.post("/api/profile/{player_id}/seen")

@@ -176,3 +176,13 @@ def make_memory_tools(memory: Memory, emit, trading: bool = False, shared: Memor
 
         tools.append(write_trading_lesson)
     return tools
+
+
+def forget_person(player_id: str) -> None:
+    """Delete one person's memory file (facts and feedback lessons)."""
+    with _cache_lock:
+        _people.pop(player_id, None)
+    try:
+        (PEOPLE_DIR / f"{player_id}.json").unlink()
+    except OSError:
+        pass
