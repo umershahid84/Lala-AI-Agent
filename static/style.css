@@ -502,3 +502,8 @@ tr.total td { font-weight: 900; border-top: 1px solid var(--panel-edge); }
 }
 .trip-actions { flex-wrap: wrap; align-items: center; }
 .trip-actions button { white-space: nowrap; }
+/* smaller Send button */
+.chat .composer #send { padding: 0 12px; font-size: 14px; box-shadow: 0 4px 12px #ff7ad944; }
+.chat .composer { align-items: center; }
+.chat .composer #send { height: 38px; padding: 0 12px; font-size: 13.5px; border-radius: 10px; }
+.chat .composer .mic, .chat .composer .stop { height: 38px; border-radius: 10px; }
