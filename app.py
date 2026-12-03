@@ -97,6 +97,7 @@ def scheduler() -> None:
 async def lifespan(_: FastAPI):
     account.ensure_month()
     threading.Thread(target=scheduler, daemon=True, name="lala-scheduler").start()
+    threading.Thread(target=local_brain.warm_up, daemon=True, name="ollama-warm-up").start()
     log.info("Market data source: %s", market.name)
     yield
 
@@ -108,7 +109,10 @@ app.mount("/static", StaticFiles(directory=STATIC), name="static")
 def player(pid: str) -> AgentState:
     with _lock:
         if pid not in _players:
-            _players[pid] = AgentState(player_id=pid if profiles.valid_pid(pid) else "")
+            st = AgentState(player_id=pid if profiles.valid_pid(pid) else "")
+            if st.player_id and (loc := profiles.get_location(pid)):
+                st.real.update(loc)  # last known real-world location
+            _players[pid] = st
         return _players[pid]
 
 
@@ -119,6 +123,7 @@ class MissionRequest(BaseModel):
     web: bool = False
     trade_session: bool = False
     brain: str = "claude"
+    world: str = "real"
 
 
 class ResetRequest(BaseModel):
@@ -199,7 +204,8 @@ def mission(req: MissionRequest) -> StreamingResponse:
             yield f"data: {json.dumps({'type': 'who', 'name': PERSONALITIES[state.personality]['name']})}\n\n"
             for event in run_mission(state, text[:4000], effort=req.effort, web=req.web,
                                      account=account, market=market, brain=req.brain,
-                                     trade_session=req.trade_session):
+                                     trade_session=req.trade_session,
+                                     world="game" if req.world == "game" else "real"):
                 yield f"data: {json.dumps(event, default=str)}\n\n"
         finally:
             if locked:
@@ -282,7 +288,7 @@ def seen(player_id: str) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Lalaville API
+# Real world (OpenStreetMap)
 # ---------------------------------------------------------------------------
 class TripDecision(BaseModel):
     player_id: str
@@ -290,6 +296,56 @@ class TripDecision(BaseModel):
     accept: bool
 
 
+class RealLocation(BaseModel):
+    player_id: str
+    lat: float | None = None
+    lon: float | None = None
+    query: str = ""
+
+
+@app.get("/api/real")
+def real_state(player_id: str) -> dict:
+    r = player(player_id).real
+    pending = next((p for p in r.get("proposals", {}).values() if p["status"] == "pending"), None)
+    loc = {k: r[k] for k in ("lat", "lon", "label") if k in r} or None
+    return {"location": loc, "pending": pending}
+
+
+@app.post("/api/real/location")
+def real_location(req: RealLocation) -> dict:
+    import realworld
+
+    st = player(req.player_id)
+    try:
+        if req.query.strip():
+            g = realworld.geocode(req.query.strip())
+        elif req.lat is not None and req.lon is not None:
+            g = {"lat": req.lat, "lon": req.lon, "label": realworld.reverse(req.lat, req.lon)}
+        else:
+            raise HTTPException(400, "send lat/lon or a query")
+    except realworld.GeoError as err:
+        raise HTTPException(502, str(err)) from err
+    st.real.update(g)
+    if st.player_id:
+        profiles.set_location(st.player_id, g)
+    return g
+
+
+@app.post("/api/real/decision")
+def real_decision(req: TripDecision) -> dict:
+    st = player(req.player_id)
+    prop = st.real.get("proposals", {}).get(req.proposal_id)
+    if not prop or prop["status"] != "pending":
+        raise HTTPException(409, "That trip is no longer waiting for an answer.")
+    prop["status"] = "accepted" if req.accept else "cancelled"
+    st.city.notes.append(f"The user {'ACCEPTED' if req.accept else 'CANCELLED'} the directions to "
+                         f"{prop['dest_name']}." + (" They are on their way." if req.accept else ""))
+    return {"proposal": prop}
+
+
+# ---------------------------------------------------------------------------
+# Lalaville API
+# ---------------------------------------------------------------------------
 @app.get("/api/city")
 def city(player_id: str) -> dict:
     c = player(player_id).city

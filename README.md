@@ -68,9 +68,12 @@ Pick Lala's brain in the top bar:
    - `:cloud` models are not free (they use Ollama credits); Lala never picks one unless you set it yourself.
 3. Restart `python app.py` and choose **🏠 Free local model** in the Brain menu (it shows whether Ollama is running).
 
-Small local models are less reliable than Claude at long, multi-step tasks; the app gives them a
-shorter tool list (trading tools only when you talk about trading) to help them choose well.
-Web search is only available with the Claude brain.
+**Speed.** Local models run on your own computer, so speed depends on it (a graphics card helps a lot;
+check with `ollama ps` while Lala is answering: "GPU" is fast, "CPU" is slow). To keep him quick, the free brain:
+streams his answer word by word, skips "thinking" (set `LALA_LOCAL_THINK=1` to allow it), keeps the model
+loaded for an hour, gets a short instruction set and only the tools it needs (trading tools only when you
+talk about trading), and the model is pre-loaded when the app starts. If it's still slow, use a smaller model
+(`qwen3.5:4b`) or the Claude brain. Web search is only available with the Claude brain.
 
 **How Lala keeps getting better (with either brain):**
 - **👍 / 👎 on every answer.** Tap 👎 and type what he should do differently ("always tell me the walking
@@ -92,6 +95,28 @@ fine-tune an open model such as Qwen3 on it with a LoRA tool like [Unsloth](http
 (their free Google Colab notebooks work if you don't have a strong graphics card), export it as GGUF,
 and load it into Ollama with a Modelfile (`FROM ./lala.gguf`, then `ollama create lala -f Modelfile`).
 Set `LALA_LOCAL_MODEL=lala`, and the free brain is now your own trained Lala.
+
+## 🌍 Real maps (OpenStreetMap)
+
+The map above the chat shows **your real neighbourhood** (switch to **🎮 Lalaville** any time for the game town).
+
+- **Turn on your location.** After Lala greets you he asks for it: tap **📍 Turn on location**
+  and allow it in the browser. If it was blocked, click the 🔒 / ⓘ icon left of the address bar →
+  Site settings → Location → Allow, then reload. You can also just type an address or city.
+- **Real places:** "find a pharmacy near me", "where's the closest gas station?" → real stores as pins, with
+  distance and opening hours.
+- **Real directions:** Lala proposes the route (drive or walk) with turn-by-turn steps. **Let's go** shows
+  him taking the route on the map; **🗺️ Open in Google Maps** opens it on your phone or PC for real navigation.
+- **"Cheapest milk deal near me":** Lala searches the grocery stores near you and real shop prices people
+  have reported to [Open Prices](https://prices.openfoodfacts.org) (free, crowd-sourced). Coverage is thin
+  in many places, especially the US. When there's no price data he says so, never invents one, and suggests
+  stores that are usually cheaper (as general knowledge) or checks the web with the Claude brain.
+  You can help: add prices you see with the Open Prices app.
+
+Data: places and addresses from [Nominatim](https://nominatim.org), routes from [OSRM](https://project-osrm.org),
+map © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. These are free community
+services; Lala keeps to their fair-use limits (about one search per second). Distances are in miles; set
+`LALA_UNITS=km` for kilometres.
 
 ## 🏙️ Lalaville
 
@@ -174,6 +199,7 @@ browser ──POST /api/mission──▶ app.py ──▶ agent.run_mission()
 * `profiles.py` — the people who use Lala and what each wants to be called.
 * `memory.py` — long-term memory (facts and feedback lessons per person, shared trading lessons), ratings and the training log.
 * `export_training.py` — turns rated conversations into a fine-tuning dataset.
+* `realworld.py` — real places, routes and shop prices (OpenStreetMap, OSRM, Open Prices) and Lala's real-map tools.
 * `city.py` — Lalaville: places, products, daily prices, route finding, directions, and Lala's town tools.
 * `trading.py` — the paper account (fills, monthly reset, yearly roll-up) and Lala's trading tools
   (`get_account`, `get_stock_quotes`, `find_options`, `buy_stock`, `sell_stock`, `buy_option`,
@@ -182,7 +208,7 @@ browser ──POST /api/mission──▶ app.py ──▶ agent.run_mission()
 * `app.py` — FastAPI server: streams events to the browser, serves the trading desk API, and runs a
   background scheduler (month rollover, price refreshes, automatic trading sessions).
 * `static/` — the UI: animated SVG face, confetti, dice, typewriter replies, the Lalaville map
-  (`voice.js`: startup greeting, names, speech in and out; `city.js`: canvas town, traffic, Lala walking/driving, price tags, trip cards), trading desk and charts.
+  (`real.js`: the real map, location prompt, real directions; `voice.js`: startup greeting, names, speech in and out; `city.js`: canvas town, traffic, Lala walking/driving, price tags, trip cards), trading desk and charts.
 
 ## Add your own tool (the fun part)
 

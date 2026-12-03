@@ -76,3 +76,17 @@ def list_profiles() -> list[dict]:
     people = [{"player_id": pid, "name": p["name"], "last_seen": p.get("last_seen", "")}
               for pid, p in data.items() if p.get("name")]
     return sorted(people, key=lambda p: p["last_seen"], reverse=True)
+
+
+def get_location(pid: str) -> dict | None:
+    with _lock:
+        return _load().get(pid, {}).get("location")
+
+
+def set_location(pid: str, location: dict) -> None:
+    """Remember a person's last real-world location (lat, lon, label) for next time."""
+    with _lock:
+        data = _load()
+        if pid in data:
+            data[pid]["location"] = {k: location[k] for k in ("lat", "lon", "label") if k in location}
+            _save(data)

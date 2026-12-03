@@ -705,11 +705,11 @@
   $("city-toggle").onclick = () => {
     const wrap = $("city-wrap");
     wrap.classList.toggle("collapsed");
-    $("city-toggle").textContent = wrap.classList.contains("collapsed") ? "▸ Show town" : "▾ Hide town";
+    $("city-toggle").textContent = wrap.classList.contains("collapsed") ? "▸ Show map" : "▾ Hide map";
     if (!wrap.classList.contains("collapsed")) resize();
   };
 
-  function setWhere(text) { $("city-where").textContent = `📍 Lala is at ${text}`; }
+  function setWhere(text) { if (window.getWorld?.() !== "real") $("city-where").textContent = `📍 Lala is at ${text}`; }
   setInterval(() => { $("city-clock").textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + (nightLevel() > 0.5 ? " 🌙" : " ☀️"); }, 1000);
 
   // ------------------------------------------------------------ API for app.js

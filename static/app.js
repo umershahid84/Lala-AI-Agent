@@ -17,7 +17,8 @@ const FACES = {
 const TOOL_ICONS = {
   set_mood: "🎭", set_plan: "🗺️", complete_step: "✅", roll_dice: "🎲", random_pick: "🎩",
   calculate: "🧮", save_note: "📝", read_notes: "📖", award_badge: "🏅", get_current_time: "⏰",
-  remember: "🧠", write_trading_lesson: "📝", find_cheapest: "🏷️", find_places: "🗺️", store_details: "🏪", propose_trip: "🚗", where_am_i: "📍",
+  remember: "🧠", write_trading_lesson: "📝", find_cheapest: "🏷️", check_prices: "🏷️", find_nearby: "🔎",
+  set_location: "📍", set_preferred_name: "🙂", find_places: "🗺️", store_details: "🏪", propose_trip: "🚗", where_am_i: "📍",
   web_search: "🌐", get_account: "💼", get_stock_quotes: "📊", find_options: "🔍", buy_stock: "🟢",
   sell_stock: "🔴", buy_option: "🎟️", sell_option: "💸", write_journal: "📔", get_year_report: "📅",
 };
@@ -116,7 +117,8 @@ async function launch(opts = {}) {
     const res = await fetch("/api/mission", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ player_id: state.player_id, message: text, effort: $("effort").value,
-                             web: $("web").checked, trade_session: !!opts.tradeSession, brain: $("brain").value }),
+                             web: $("web").checked, trade_session: !!opts.tradeSession, brain: $("brain").value,
+                             world: window.getWorld?.() || "real" }),
     });
     if (!res.ok) throw new Error((await res.json()).detail || res.statusText);
     const reader = res.body.getReader();
@@ -181,6 +183,12 @@ async function handle(ev, typing) {
     case "energy": setEnergy(ev.max_steps - ev.step, ev.max_steps); break;
     case "thought": addThought(ev.text); break;
     case "say": window.city?.say(ev.text); window.voice?.speak(ev.text); await addAgentMsg(ev.text); break;
+    case "say_delta": streamDelta(ev.text); break;          // local brain: words appear as they're written
+    case "say_end": streamEnd(ev.text); break;
+    case "real_places": window.realMap?.places(ev); break;
+    case "real_route": feed.append(window.realMap.route(ev.proposal)); break;
+    case "real_location": window.realMap?.setLocation(ev); break;
+    case "need_location": window.realMap?.requireLocation(); break;
     case "profile": window.voice?.setName(ev.name); toast(`🙂 Lala will call you ${ev.name}`); break;
     case "city_highlight": window.city?.highlight(ev); break;
     case "route_proposal": feed.append(window.city.propose(ev.proposal)); break;
@@ -228,6 +236,31 @@ function addTyping() {
   d.className = "typing"; d.innerHTML = "<span></span><span></span><span></span>";
   $("feed").append(d); scrollDown();
   return d;
+}
+
+let streaming = null;  // the bubble the local model is currently writing into
+function streamDelta(text) {
+  if (!streaming) {
+    if (!text.trim()) return;
+    streaming = document.createElement("div");
+    streaming.className = "msg agent";
+    streaming.innerHTML = `<div class="who"></div><div class="body"></div>`;
+    streaming.querySelector(".who").textContent = state.speaker || state.name;
+    streaming.raw = "";
+    $("feed").querySelector(".welcome")?.remove();
+    $("feed").append(streaming);
+  }
+  streaming.raw += text;
+  streaming.querySelector(".body").textContent = streaming.raw;
+  scrollDown();
+}
+function streamEnd(text) {
+  window.city?.say(text);
+  window.voice?.speak(text);
+  if (!streaming) { addAgentMsg(text); return; }
+  streaming.querySelector(".body").innerHTML = markdown(text);
+  streaming = null;
+  scrollDown();
 }
 
 async function addAgentMsg(text) {

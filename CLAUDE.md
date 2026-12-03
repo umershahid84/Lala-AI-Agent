@@ -6,8 +6,9 @@ This is the permanent home of the project (moved from the `ai-agent/` folder of 
 - Run locally: `pip install -r requirements.txt`, set `ANTHROPIC_API_KEY` (optional when using the local Ollama brain), then `python app.py` and open http://localhost:8000.
 - Code map: `agent.py` (Lala, tools, agent loop for both brains), `local_brain.py` (free local model via Ollama),
   `memory.py` (long-term memory per person, feedback, training log), `profiles.py` (users and their names), `export_training.py` (fine-tuning dataset),
-  `city.py` (Lalaville), `trading.py` (paper account), `market.py` (Robinhood MCP read-only / simulated market),
-  `app.py` (FastAPI server + scheduler), `static/` (UI; `city.js` is the animated town, `voice.js` the greeting/names/speech).
+  `realworld.py` (real map: OpenStreetMap places, OSRM routes, Open Prices), `city.py` (Lalaville game town), `trading.py` (paper account), `market.py` (Robinhood MCP read-only / simulated market),
+  `app.py` (FastAPI server + scheduler), `static/` (UI; `city.js` is the animated town, `voice.js` the greeting/names/speech, `real.js` the real map).
+- Never invent prices: real prices only come from Open Prices or web search; otherwise say it's general knowledge.
 - Lala is a guy: always he/him in UI text, docs and prompts.
 - Trading is paper-only: `market.py` must never call Robinhood order tools (see `ALLOWED_TOOLS`).
 - `data/` holds the local ledger, OAuth tokens, Lala's memory and the training log; it is git-ignored, never commit it.

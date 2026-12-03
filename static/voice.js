@@ -289,7 +289,7 @@
     window.addLalaLine?.(text);
     talk = $("hello-talk").checked && !!SR;
     setUi();
-    speak(text);
+    speak(text, () => window.realMap?.promptIfNeeded());   // then ask for location if it's off
   }
 
   function setName(name) {

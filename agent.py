@@ -20,6 +20,7 @@ import anthropic
 from anthropic import beta_tool
 
 from city import CITY_INSTRUCTIONS, CityState, make_city_tools
+from realworld import REAL_INSTRUCTIONS, make_real_tools
 import profiles
 from memory import make_memory_tools, person_memory, shared_memory
 
@@ -125,6 +126,7 @@ class AgentState:
     pending: list[dict[str, Any]] = field(default_factory=list)  # events produced by tools
     city: CityState = field(default_factory=CityState)  # where Lala is in Lalaville
     local_history: list[dict[str, Any]] = field(default_factory=list)  # chat history for the local brain
+    real: dict[str, Any] = field(default_factory=dict)  # the user's real location, places found, routes
 
     def emit(self, event: dict[str, Any]) -> None:
         self.pending.append(event)
@@ -330,9 +332,17 @@ def make_name_tool(state: AgentState) -> Any:
     return set_preferred_name
 
 
-TRADING_WORDS = re.compile(r"trad|stock|option|portfolio|invest|account|market|profit|loss|p&l|journal|"
-                           r"month|year|buy|sell|share|robinhood|money", re.I)
-LEAN_SKIP = {"award_badge", "get_current_time"}  # fewer tools = better choices on small local models
+# words that mean the user is talking about the paper trading account (whole words only: "supermarket" isn't trading)
+TRADING_WORDS = re.compile(r"\b(trad(e|es|ed|ing)|stocks?|options?|portfolio|invest\w*|p&l|profits?|loss(es)?|"
+                           r"shares?|robinhood|paper account|trading desk|journal|(call|put) options?|equity|ticker)\b", re.I)
+# The free local brain runs on your own computer, where every model round trip is slow. It gets a short
+# instruction set and only the tools that do real work (no mood/quest-log/notes calls, which cost extra rounds).
+LEAN_KEEP = {"calculate", "roll_dice", "random_pick"}
+LOCAL_INSTRUCTIONS = """
+Answer in a few short, friendly sentences. Use a tool only when you need it to answer (finding places,
+directions, maths, the paper trading account, remembering something about the user). Call the tool
+directly without announcing it, then give the answer from its result. Use **bold** for the key facts.
+""".strip()
 
 
 def _claude_trace(message: Any) -> dict:
@@ -347,29 +357,36 @@ def _claude_trace(message: Any) -> dict:
 
 def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: bool = False,
                 account: Any = None, market: Any = None, brain: str = "claude",
-                trade_session: bool = False) -> Iterator[dict[str, Any]]:
+                trade_session: bool = False, world: str = "real") -> Iterator[dict[str, Any]]:
     """Run one mission and yield UI events as the agent works.
 
     brain: "claude" (Claude API) or "local" (a free model running in Ollama on this computer).
-    Lala also gets the Lalaville tools, his memory and, when a paper account is given, the trading tools.
+    world: "real" (OpenStreetMap around the user) or "game" (the Lalaville town).
+    Lala also gets the map tools, his memory and, when a paper account is given, the trading tools.
     """
     lean = brain == "local"
     persona = PERSONALITIES[state.personality]
-    tools: list[Any] = [t for t in make_tools(state) if not (lean and t.name in LEAN_SKIP)]
-    system = f"{persona['style']}\n\n{SHARED_INSTRUCTIONS}"
+    tools: list[Any] = [t for t in make_tools(state) if not lean or t.name in LEAN_KEEP]
+    system = f"{persona['style']}\n\n{LOCAL_INSTRUCTIONS if lean else SHARED_INSTRUCTIONS}"
     notes: list[str] = []
     mem, shared = person_memory(state.player_id), shared_memory()
     is_lala = state.personality == "lala"
     with_trading = is_lala and account is not None and (trade_session or not lean or TRADING_WORDS.search(user_text))
     if is_lala:
-        tools += make_city_tools(state.city, state.emit)
+        notes, state.city.notes = state.city.notes, []
+        if world == "real":
+            tools += make_real_tools(state, state.emit)
+            system += f"\n\n{REAL_INSTRUCTIONS}"
+            where = state.real.get("label")
+            where = f"[The user is at {where}.]" if where else "[The user's location is unknown.]"
+        else:
+            tools += make_city_tools(state.city, state.emit)
+            system += f"\n\n{CITY_INSTRUCTIONS}"
+            where = f"[You are at {state.city.snapshot()['where']} in Lalaville.]"
         tools += make_memory_tools(mem, state.emit, trading=bool(with_trading), shared=shared)
         if state.player_id:
             tools.append(make_name_tool(state))
-        system += f"\n\n{CITY_INSTRUCTIONS}"
-        notes, state.city.notes = state.city.notes, []
-        where = state.city.snapshot()["where"]
-        user_text = "".join(f"[{n}]\n" for n in notes) + f"[You are at {where}.]\n{user_text}"
+        user_text = "".join(f"[{n}]\n" for n in notes) + f"{where}\n{user_text}"
     if with_trading:
         from trading import TRADING_INSTRUCTIONS, make_trading_tools, now_et
 

@@ -419,3 +419,40 @@ tr.total td { font-weight: 900; border-top: 1px solid var(--panel-edge); }
 .hello-row input:focus { border-color: var(--accent); }
 .hello-row button { font-size: 20px; padding: 0 14px; }
 .hello-voice { display: flex; gap: 8px; align-items: center; justify-content: center; margin-top: 16px; font-size: 13px; color: var(--muted); cursor: pointer; }
+
+/* ---------- real map (OpenStreetMap) ---------- */
+.city-hud { flex-wrap: wrap; row-gap: 6px; }
+.world-switch { display: flex; background: #0d0b1d; border: 1px solid var(--panel-edge); border-radius: 10px; padding: 2px; }
+.world-switch button { border: none; background: transparent; padding: 3px 10px; font-size: 12px; font-weight: 800; color: var(--muted); }
+.world-switch button.active { background: var(--accent2); color: var(--bg); }
+.loc-tools { display: flex; gap: 4px; align-items: center; }
+.loc-tools input { font: inherit; font-size: 12px; color: var(--text); background: #0d0b1d; border: 1px solid var(--panel-edge);
+  border-radius: 8px; padding: 4px 8px; width: 190px; outline: none; }
+.loc-tools input:focus { border-color: var(--accent2); }
+.real-map { height: min(42vh, 420px); min-height: 220px; background: #aad3df; }
+.city-wrap.collapsed .real-map { display: none; }
+.map-pin { background: none; border: none; }
+.place-pin { display: inline-grid; place-items: center; width: 30px; height: 30px; margin: -15px 0 0 -15px; font-size: 16px;
+  line-height: 1; background: #fff; border: 2px solid #1e88e5; border-radius: 50%; box-shadow: 0 3px 8px #0006; }
+.place-pin.best { background: #ffd166; border-color: #ff8c1a; }
+.lala-pin { display: inline-flex; flex-direction: column; align-items: center; margin: -26px 0 0 -18px; font-size: 26px;
+  filter: drop-shadow(0 3px 4px #0007); }
+.lala-pin b { font: 800 11px Nunito, system-ui, sans-serif; color: #fff; background: #1e88e5; border-radius: 8px; padding: 0 6px; }
+.trip-actions .gmaps { align-self: center; font-size: 13px; font-weight: 800; color: var(--accent2); margin-left: 4px; }
+.leaflet-popup-content { font: 13px Nunito, system-ui, sans-serif; }
+@media (max-width: 600px) { .loc-tools input { width: 130px; } }
+
+/* ---------- location prompt & price pins ---------- */
+.loc-card { align-self: flex-start; width: min(460px, 95%); background: linear-gradient(135deg, #1d3a5c, #1a2546);
+  border: 1px solid #2f9bff; border-radius: 16px; padding: 12px 14px; animation: popIn .4s cubic-bezier(.2,1.5,.5,1); }
+.loc-card.done { border-color: #3ddc97; background: #173a33; }
+.loc-title { font-weight: 900; font-size: 16px; }
+.loc-card p { margin: 6px 0 10px; font-size: 14px; }
+.loc-actions .loc-on { font-weight: 900; border: none; background: linear-gradient(135deg, #2f9bff, #3ddc97); color: #08131f; padding: 10px 16px; }
+.loc-type { display: flex; gap: 6px; margin-top: 8px; }
+.loc-type input { flex: 1; min-width: 0; font: inherit; font-size: 13px; color: var(--text); background: #0d0b1d;
+  border: 1px solid var(--panel-edge); border-radius: 10px; padding: 6px 10px; }
+.loc-type button { font-size: 13px; }
+.loc-help { margin-top: 8px; font-size: 12.5px; color: #ffd8a8; line-height: 1.5; }
+.pin-price { display: inline-block; margin: -42px 0 0 -10px; padding: 1px 6px; font: 800 11px Nunito, system-ui, sans-serif;
+  color: #1a1530; background: #ffd166; border-radius: 8px; box-shadow: 0 2px 6px #0006; white-space: nowrap; vertical-align: top; }

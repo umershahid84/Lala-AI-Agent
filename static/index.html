@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AgentPlay</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🤖</text></svg>">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -93,12 +94,21 @@
       <div id="tab-chat" class="tab-body">
         <div id="city-wrap" class="city-wrap">
           <div class="city-hud">
+            <div class="world-switch" role="tablist" aria-label="Map">
+              <button type="button" data-world="real" class="active">🌍 Real map</button>
+              <button type="button" data-world="game">🎮 Lalaville</button>
+            </div>
             <span id="city-where">📍 Lala is at home</span>
+            <div id="loc-tools" class="loc-tools">
+              <button id="locate" class="ghost" type="button" title="Use my location">📍</button>
+              <form id="loc-form"><input id="loc-input" placeholder="Set location: address or city" autocomplete="off"></form>
+            </div>
             <span id="city-clock"></span>
-            <button id="city-toggle" class="ghost" type="button">▾ Hide town</button>
+            <button id="city-toggle" class="ghost" type="button">▾ Hide map</button>
           </div>
           <div class="city-canvas"><canvas id="city" aria-label="Map of Lalaville with Lala walking around"></canvas>
             <div id="city-tip" class="tip city-tip hidden"></div></div>
+          <div id="real-map" class="real-map" aria-label="Real map around you (OpenStreetMap)"></div>
         </div>
         <div id="feed" class="feed">
           <div class="welcome">
@@ -220,9 +230,11 @@
       <label class="hello-voice"><input type="checkbox" id="hello-talk" checked> 🗣️ Talk with voice (hands-free)</label>
     </div>
   </div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="/static/app.js"></script>
   <script src="/static/desk.js"></script>
   <script src="/static/city.js"></script>
+  <script src="/static/real.js"></script>
   <script src="/static/voice.js"></script>
 </body>
 </html>
