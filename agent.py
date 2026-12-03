@@ -68,7 +68,7 @@ PERSONALITIES: dict[str, dict[str, str]] = {
 }
 
 SHARED_INSTRUCTIONS = """
-You are an autonomous agent living inside a playful web app called AgentPlay. The user gives you missions
+You are an autonomous agent living inside a playful web app called Agent Lala. The user gives you missions
 and you work through them on your own, using your tools, until they are done.
 
 How to work:

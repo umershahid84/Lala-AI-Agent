@@ -152,7 +152,7 @@ class RobinhoodMarket:
         auth = OAuthClientProvider(
             server_url=self.url,
             client_metadata=OAuthClientMetadata(
-                client_name="AgentPlay (Lala paper trading)",
+                client_name="Agent Lala (paper trading)",
                 redirect_uris=[f"http://localhost:{CALLBACK_PORT}/callback"],
                 grant_types=["authorization_code", "refresh_token"],
                 response_types=["code"],

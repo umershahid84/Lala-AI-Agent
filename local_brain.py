@@ -65,7 +65,7 @@ KEEP_ALIVE = os.environ.get("LALA_LOCAL_KEEP_ALIVE", "60m")   # keep the model l
 THINK = os.environ.get("LALA_LOCAL_THINK", "0") == "1"       # "thinking" is slow on most PCs: off by default
 
 _think_supported: dict[str, bool] = {}
-log = logging.getLogger("agentplay")
+log = logging.getLogger("agent-lala")
 
 
 class LocalBrainError(Exception):

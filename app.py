@@ -1,4 +1,4 @@
-"""AgentPlay web server (with Lala's paper trading desk).
+"""Agent Lala web server.
 
 Run:  python app.py   then open http://localhost:8000
 """
@@ -29,7 +29,7 @@ from city import city_layout
 from market import MarketError, build_market
 from trading import PaperAccount, market_open
 
-log = logging.getLogger("agentplay")
+log = logging.getLogger("agent-lala")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
 STATIC = Path(__file__).parent / "static"
@@ -105,7 +105,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="AgentPlay", lifespan=lifespan)
+app = FastAPI(title="Agent Lala", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 

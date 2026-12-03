@@ -1,4 +1,4 @@
-// AgentPlay front end: streams agent events and animates them.
+// Agent Lala front end: streams agent events and animates them.
 const $ = (id) => document.getElementById(id);
 
 const HATS = { lala: "🧢", bolt: "", captain: "🏴‍☠️", merlin: "🧙", hoot: "🎓" };
@@ -37,7 +37,7 @@ const MISSIONS = [
   "✨ Surprise me with a mini adventure story where dice decide what happens",
 ];
 
-let state = { player_id: localGet("agentplay_id"), personality: "lala", name: "Lala", level: 1, speaker: "Lala" };
+let state = { player_id: (localGet("lala_player_id") || localGet("agentplay_id")), personality: "lala", name: "Lala", level: 1, speaker: "Lala" };
 let busy = false;
 let missionAbort = null;   // AbortController for the answer in progress
 let speechTimer;
@@ -54,7 +54,7 @@ async function init() {
   }
   const snap = await (await fetch("/api/state" + (state.player_id ? `?player_id=${state.player_id}` : ""))).json();
   state.player_id = snap.player_id;
-  localSet("agentplay_id", snap.player_id);
+  localSet("lala_player_id", snap.player_id);
   window.dispatchEvent(new Event("player-ready"));
   applySnapshot(snap);
 
@@ -174,7 +174,7 @@ window.switchPlayer = async (pid) => {
   if (pid === state.player_id) return;
   const snap = await (await fetch(`/api/state?player_id=${pid}`)).json();
   state.player_id = snap.player_id;
-  localSet("agentplay_id", snap.player_id);
+  localSet("lala_player_id", snap.player_id);
   $("feed").innerHTML = "";
   applySnapshot(snap);
   loadMemory();

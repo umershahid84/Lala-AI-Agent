@@ -1,4 +1,4 @@
-# 🤖 AgentPlay — meet Lala, your own playful AI agent (Python)
+# 🧢 Agent Lala — your own playful AI assistant (Python)
 
 An autonomous AI agent with a game-like web UI. **Lala** is your personal assistant: ask him anything
 or give him an errand, and watch him plan, use tools, change his facial expression, do maths, take notes,
