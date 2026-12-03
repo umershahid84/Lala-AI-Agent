@@ -203,7 +203,7 @@ async function handle(ev, typing) {
     case "account": window.deskRefresh?.(); break;
     case "energy": setEnergy(ev.max_steps - ev.step, ev.max_steps); break;
     case "thought": addThought(ev.text); break;
-    case "say": window.city?.say(ev.text); window.voice?.speak(ev.text); await addAgentMsg(ev.text); break;
+    case "say": window.city?.say(ev.text); window.realMap?.say?.(ev.text); window.voice?.speak(ev.text); await addAgentMsg(ev.text); break;
     case "say_delta": streamDelta(ev.text); break;          // local brain: words appear as they're written
     case "say_end": streamEnd(ev.text); break;
     case "real_places": window.realMap?.places(ev); break;
@@ -311,6 +311,7 @@ function streamDelta(text) {
 }
 function streamEnd(text) {
   window.city?.say(text);
+  window.realMap?.say?.(text);
   window.voice?.speak(text);
   if (!streaming) { addAgentMsg(text); return; }
   streaming.querySelector(".body").innerHTML = markdown(text);

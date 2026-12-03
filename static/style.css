@@ -528,3 +528,13 @@ body.has-city3d #city { display: none; }
 .follow-btn { display: none; padding: 3px 10px; font-size: 12px; }
 body.has-city3d[data-world="game"] .follow-btn { display: inline-block; }
 .follow-btn.on { border-color: #ffc542; color: #ffc542; }
+
+/* ---------- real map, night 3D (MapLibre) ---------- */
+.real-map { background: #0c0c0c; }
+.you-dot { width: 16px; height: 16px; border-radius: 50%; background: #2f9bff; border: 3px solid #fff; box-shadow: 0 0 0 6px #2f9bff44, 0 2px 8px #0008; }
+.lala3d-bubble.real { max-width: 260px; }
+.maplibregl-popup-content { color: #1a1530; font: 13px Nunito, system-ui, sans-serif; border-radius: 10px; }
+.maplibregl-ctrl-attrib { font-size: 10px; }
+.map-pin { cursor: pointer; }
+.map-pin .pin-price { margin: 0 0 0 4px; vertical-align: middle; }
+.map-pin .place-pin { margin: 0; }

@@ -103,7 +103,11 @@ Set `LALA_LOCAL_MODEL=lala`, and the free brain is now your own trained Lala.
 
 ## 🌍 Real maps (OpenStreetMap)
 
-The map above the chat shows **your real neighbourhood** (switch to **🎮 Lalaville** any time for the game town).
+The big map shows **your real neighbourhood at night in 3D**: a tilted dark map ([MapLibre](https://maplibre.org)
+with free [OpenFreeMap](https://openfreemap.org) data) where real buildings are raised in 3D with glowing windows,
+street lights glow along the roads, and blocky people and cars move along your real streets around a 3D Lala.
+The people and cars are decoration that follows real roads, not real people. Drag to pan, right-drag (or two
+fingers) to tilt and turn, scroll to zoom. Switch to **🎮 Lalaville** any time for the game town.
 
 - **Turn on your location.** After Lala greets you he asks for it: tap **📍 Turn on location**
   and allow it in the browser. If it was blocked, click the 🔒 / ⓘ icon left of the address bar →
