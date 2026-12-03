@@ -63,7 +63,8 @@
     if (!city) return;
     const wrap = canvas.parentElement;
     const w = wrap.clientWidth;
-    const maxH = Math.max(180, Math.min(window.innerHeight * 0.42, 420));
+    const avail = wrap.clientHeight;  // the map area now fills the middle of the screen
+    const maxH = avail > 120 ? avail : Math.max(180, Math.min(window.innerHeight * 0.42, 420));
     T = Math.max(10, Math.min(w / city.width, maxH / city.height));
     const cw = w, ch = T * city.height;
     offX = (cw - T * city.width) / 2;

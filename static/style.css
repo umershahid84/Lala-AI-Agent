@@ -477,3 +477,28 @@ tr.total td { font-weight: 900; border-top: 1px solid var(--panel-edge); }
   border: 1px solid var(--red); border-radius: 16px; background: #3a1626; font-size: 14px; text-align: left; }
 .person-confirm span { flex: 1 1 100%; }
 .person-confirm .yes { background: var(--red); border: none; color: #fff; font-weight: 800; }
+
+/* ---------- map-first layout: Lala | full map | chat ---------- */
+.layout { grid-template-columns: 290px minmax(0, 1fr) 400px; }
+.stage { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.stage .tab-body { flex: 1; min-height: 0; }
+#tab-chat > .city-wrap { flex: 1; display: flex; flex-direction: column; min-height: 0; border-bottom: none; }
+#tab-chat .city-canvas { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
+#tab-chat .real-map { flex: 1; height: auto; min-height: 0; }
+#city-toggle { display: none; }  /* the map is the main view now */
+.chat-head { padding: 12px 16px; font-weight: 900; font-size: 15px; border-bottom: 1px solid var(--panel-edge); }
+.chat .feed { padding: 14px; }
+.chat .msg, .chat .tool, .chat .thought { max-width: 92%; }
+.chat .composer { padding: 10px 12px 12px; gap: 8px; }
+.chat .composer #send { padding: 0 14px; }
+.chat .composer .mic { padding: 0 12px; }
+.buddy-side { margin-top: 10px; border-top: 1px solid var(--panel-edge); }
+@media (max-width: 1300px) { .layout { grid-template-columns: 250px minmax(0, 1fr) 350px; } }
+@media (max-width: 1000px) {
+  .layout { grid-template-columns: 1fr; }
+  .stage { order: 0; height: 62vh; min-height: 360px; }
+  .chat { order: 1; height: 85vh; min-height: 520px; }
+  .buddy { order: 2; }
+}
+.trip-actions { flex-wrap: wrap; align-items: center; }
+.trip-actions button { white-space: nowrap; }

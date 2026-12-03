@@ -26,6 +26,7 @@
     $("tab-chat").classList.toggle("hidden", name !== "chat");
     $("tab-desk").classList.toggle("hidden", name !== "desk");
     if (name === "desk") load();
+    else setTimeout(() => window.dispatchEvent(new Event("resize")), 50);  // let the map re-measure itself
   }
 
   // ------------------------------------------------------------ data

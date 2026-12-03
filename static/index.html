@@ -82,10 +82,19 @@
 
       <h3>🏅 Badges</h3>
       <div id="badges" class="badges"><p class="empty">Impress your buddy to earn badges!</p></div>
+      <div class="buddy-side">
+        <h3>🗺️ Quest log</h3>
+        <ol id="plan" class="plan"><li class="empty">No active quest.</li></ol>
+        <h3>📒 Notepad</h3>
+        <div id="notes" class="notes"><p class="empty">Nothing saved yet.</p></div>
+        <h3>🧠 Lala's memory <small id="mem-score" class="mem-score"></small></h3>
+        <p class="muted mem-help">What Lala has learned about you and from your 👍/👎. He reads this before every chat.</p>
+        <div id="memory" class="memory"><p class="empty">Nothing learned yet. Rate his answers to teach him!</p></div>
+      </div>
     </aside>
 
     <!-- Center: chat -->
-    <section class="panel chat">
+    <section class="panel stage">
       <nav class="tabs" role="tablist">
         <button class="tab active" data-tab="chat" role="tab">🏙️ Lala's world</button>
         <button class="tab" data-tab="desk" role="tab">📈 Lala's trading desk</button>
@@ -110,22 +119,6 @@
             <div id="city-tip" class="tip city-tip hidden"></div></div>
           <div id="real-map" class="real-map" aria-label="Real map around you (OpenStreetMap)"></div>
         </div>
-        <div id="feed" class="feed">
-          <div class="welcome">
-            <div class="big">👋</div>
-            <h1>Hi, I'm Lala!</h1>
-            <p>Ask me anything or give me an errand: I'll find the cheapest milk in town and drive you there,
-               answer questions, plan your day&hellip; or open the <b>trading desk</b> to see your paper account.</p>
-          </div>
-        </div>
-        <div id="talk-status" class="talk-status hidden"></div>
-        <div id="chips" class="chips"></div>
-        <form id="composer" class="composer">
-          <textarea id="input" rows="1" placeholder="e.g. Lala, find me the cheapest milk in town" autocomplete="off"></textarea>
-          <button id="mic" class="mic" type="button" title="Talk to Lala">🎤</button>
-          <button id="stop" class="stop hidden" type="button" title="Stop (Esc)">⏹ Stop</button>
-          <button id="send" type="submit">Launch 🚀</button>
-        </form>
       </div>
 
       <div id="tab-desk" class="tab-body desk hidden">
@@ -199,16 +192,28 @@
       </div>
     </section>
 
-    <!-- Right: quest log + notes -->
-    <aside class="panel side">
-      <h3>🗺️ Quest log</h3>
-      <ol id="plan" class="plan"><li class="empty">No active quest.</li></ol>
-      <h3>📒 Notepad</h3>
-      <div id="notes" class="notes"><p class="empty">Nothing saved yet.</p></div>
-      <h3>🧠 Lala's memory <small id="mem-score" class="mem-score"></small></h3>
-      <p class="muted mem-help">What Lala has learned about you and from your 👍/👎. He reads this before every chat.</p>
-      <div id="memory" class="memory"><p class="empty">Nothing learned yet. Rate his answers to teach him!</p></div>
-    </aside>
+    <!-- Right: chat with Lala -->
+    <section class="panel chat">
+      <div class="chat-head">💬 Chat with Lala</div>
+          <div id="feed" class="feed">
+            <div class="welcome">
+              <div class="big">👋</div>
+              <h1>Hi, I'm Lala!</h1>
+              <p>Ask me anything or give me an errand: I'll find the cheapest milk in town and drive you there,
+                 answer questions, plan your day&hellip; or open the <b>trading desk</b> to see your paper account.</p>
+            </div>
+          </div>
+          <div id="talk-status" class="talk-status hidden"></div>
+          <div id="chips" class="chips"></div>
+          <form id="composer" class="composer">
+            <textarea id="input" rows="1" placeholder="e.g. Lala, find me the cheapest milk in town" autocomplete="off"></textarea>
+            <button id="mic" class="mic" type="button" title="Talk to Lala">🎤</button>
+            <button id="stop" class="stop hidden" type="button" title="Stop (Esc)">⏹ Stop</button>
+            <button id="send" type="submit">Send 🚀</button>
+          </form>
+    </section>
+
+    
   </main>
 
   <div id="toast" class="toast hidden"></div>

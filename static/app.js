@@ -240,7 +240,7 @@ function setBusy(b) {
   $("personality").disabled = b;
   $("reset").disabled = b;
   $("avatar").classList.toggle("working", b);
-  $("send").textContent = b ? "Working…" : "Launch 🚀";
+  $("send").textContent = b ? "…" : "Send 🚀";
 }
 
 // ---------------------------------------------------------------- Stop
