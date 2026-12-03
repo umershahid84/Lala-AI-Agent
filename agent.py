@@ -28,7 +28,8 @@ from memory import make_memory_tools, person_memory, shared_memory
 MODEL = "claude-opus-5-5"
 MAX_STEPS = 12  # the agent's "energy": max model turns per mission
 
-MOODS = ["happy", "excited", "thinking", "confused", "proud", "sleepy", "mischievous", "determined"]
+MOODS = ["happy", "excited", "thinking", "confused", "proud", "sleepy", "mischievous", "determined", "sad", "surprised",
+         "silly"]
 
 PERSONALITIES: dict[str, dict[str, str]] = {
     "lala": {
@@ -156,7 +157,8 @@ def make_tools(state: AgentState) -> list[Any]:
         """Change your facial expression in the UI to show how you feel right now.
 
         Args:
-            mood: One of: happy, excited, thinking, confused, proud, sleepy, mischievous, determined.
+            mood: One of: happy, excited, thinking, confused, proud, sleepy, mischievous, determined, sad,
+                surprised, silly.
             reason: A few words on why you feel this way.
         """
         mood = mood.lower().strip()

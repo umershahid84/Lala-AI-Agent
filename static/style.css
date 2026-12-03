@@ -538,3 +538,12 @@ body.has-city3d[data-world="game"] .follow-btn { display: inline-block; }
 .map-pin { cursor: pointer; }
 .map-pin .pin-price { margin: 0 0 0 4px; vertical-align: middle; }
 .map-pin .place-pin { margin: 0; }
+
+/* ---------- 3D Lala in the left panel ---------- */
+.avatar3d { width: 100%; height: 0; }
+body.has-avatar3d .avatar3d { height: 290px; margin-top: -10px; }
+body.has-avatar3d #avatar, body.has-avatar3d #hat { display: none; }
+.avatar3d canvas { display: block; width: 100% !important; height: 100% !important; cursor: pointer; }
+body.has-avatar3d .avatar-wrap { padding-top: 0; }
+body.has-avatar3d .speech { bottom: auto; top: 6px; }
+@media (max-width: 1000px) { body.has-avatar3d .avatar3d { height: 220px; } }

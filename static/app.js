@@ -6,6 +6,9 @@ const FACE_COLORS = { lala: "#4fc3f7", bolt: "#7af0ff", captain: "#ffd166", merl
 // mouth path + eye height per mood (set as SVG attributes so every browser animates them)
 const FACES = {
   happy:       { mouth: "M80 120 Q100 136 120 120", eye: 13, fill: false },
+  sad:         { mouth: "M80 128 Q100 114 120 128", eye: 10, fill: false },
+  surprised:   { mouth: "M92 122 Q100 140 108 122 Q100 108 92 122 Z", eye: 16, fill: true },
+  silly:       { mouth: "M80 118 Q100 134 120 118", eye: 6, fill: false },
   excited:     { mouth: "M76 116 Q100 146 124 116 Z", eye: 16, fill: true },
   thinking:    { mouth: "M86 124 Q100 124 116 120", eye: 6, fill: false },
   confused:    { mouth: "M80 124 Q90 116 100 124 Q110 132 120 124", eye: 12, fill: false },
@@ -39,6 +42,23 @@ const MISSIONS = [
 
 let state = { player_id: (localGet("lala_player_id") || localGet("agentplay_id")), personality: "lala", name: "Lala", level: 1, speaker: "Lala" };
 let busy = false;
+let missionMood = false;   // did Lala pick a mood himself during this answer?
+
+// Lala's face follows the tone of what he says (used when he didn't set a mood himself, e.g. on the free brain)
+function moodFromText(text) {
+  const t = text.toLowerCase();
+  if (/(sorry|unfortunately|couldn'?t|can'?t find|cannot|no luck|didn'?t find|not available|out of stock|failed)/.test(t)) return "sad";
+  if (/(haha|lol|😂|😜|😛|just kidding|silly)/.test(t)) return "silly";
+  if (/(wow|whoa|oh no|surpris|really\?!)/.test(t)) return "surprised";
+  if (/(found it|great news|awesome|amazing|yay|woohoo|perfect|congrat|🎉|let'?s go)/.test(t)) return "excited";
+  if (/(hmm|let me think|not sure|maybe|i wonder)/.test(t)) return "thinking";
+  if (/(done|all set|here you go|you'?re welcome|happy to help)/.test(t)) return "proud";
+  return "happy";
+}
+function reactTo(text) {
+  window.lalaAvatar?.talkPulse(Math.min(8, 1 + text.length / 16));
+  if (!missionMood) setMood(moodFromText(text));
+}
 let missionAbort = null;   // AbortController for the answer in progress
 let speechTimer;
 
@@ -112,6 +132,7 @@ async function launch(opts = {}) {
   $("feed").querySelector(".welcome")?.remove();
   addMsg("user", opts.tradeSession ? "▶ Let Lala trade now" : text);
   window.voice?.missionStarted();
+  missionMood = false;
   missionAbort = new AbortController();
   setBusy(true);
   const typing = addTyping();
@@ -182,7 +203,7 @@ window.switchPlayer = async (pid) => {
 };
 window.getPlayerId = () => state.player_id;
 window.setMoodFromCity = (mood, reason) => { setMood(mood); pop(); say(reason); };
-window.toastFromCity = (text) => { toast(text); confetti(); };
+window.toastFromCity = (text) => { toast(text); confetti(); window.lalaAvatar?.gesture("celebrate"); };
 window.isBusy = () => busy;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -197,13 +218,14 @@ async function handle(ev, typing) {
       const t = ev.trade;
       toast(`${t.side === "buy" ? "🟢 Bought" : "🔴 Sold"} ${fmtQty(t.qty)} ${t.label} @ $${t.price.toFixed(2)}`);
       if (t.realized > 0) confetti();
+      window.lalaAvatar?.gesture(t.realized > 0 ? "celebrate" : "thumbsUp");
       window.deskRefresh?.();
       break;
     }
     case "account": window.deskRefresh?.(); break;
     case "energy": setEnergy(ev.max_steps - ev.step, ev.max_steps); break;
     case "thought": addThought(ev.text); break;
-    case "say": window.city?.say(ev.text); window.realMap?.say?.(ev.text); window.voice?.speak(ev.text); await addAgentMsg(ev.text); break;
+    case "say": window.city?.say(ev.text); window.realMap?.say?.(ev.text); window.voice?.speak(ev.text); reactTo(ev.text); await addAgentMsg(ev.text); break;
     case "say_delta": streamDelta(ev.text); break;          // local brain: words appear as they're written
     case "say_end": streamEnd(ev.text); break;
     case "real_places": window.realMap?.places(ev); break;
@@ -214,13 +236,13 @@ async function handle(ev, typing) {
     case "profile": window.voice?.setName(ev.name); toast(`🙂 Lala will call you ${ev.name}`); break;
     case "city_highlight": window.city?.highlight(ev); break;
     case "route_proposal": feed.append(window.city.propose(ev.proposal)); break;
-    case "tool_call": addToolCall(ev); break;
+    case "tool_call": addToolCall(ev); window.lalaAvatar?.toolUsed(ev.name); break;
     case "tool_result": fillToolResult(ev); break;
-    case "mood": setMood(ev.mood); pop(); say(ev.reason); break;
+    case "mood": missionMood = true; setMood(ev.mood); pop(); say(ev.reason); break;
     case "plan": renderPlan(ev.plan, ev.completed); break;
     case "notes": renderNotes(ev.notes); break;
     case "badge":
-      addBadge(ev.badge); confetti(); toast(`${ev.badge.emoji} Badge unlocked: ${ev.badge.name}!`); break;
+      addBadge(ev.badge); confetti(); toast(`${ev.badge.emoji} Badge unlocked: ${ev.badge.name}!`); window.lalaAvatar?.gesture("celebrate"); break;
     case "dice": showDice(ev); break;
     case "stats": renderStats(ev, true); break;
     case "error": addMsg("error", "⚠️ " + ev.text); setMood("confused"); break;
@@ -240,6 +262,7 @@ function setBusy(b) {
   $("personality").disabled = b;
   $("reset").disabled = b;
   $("avatar").classList.toggle("working", b);
+  window.lalaAvatar?.setWorking(b);
   $("send").textContent = b ? "…" : "Send 🚀";
 }
 
@@ -252,6 +275,7 @@ window.updateStop = updateStop;
 
 async function stopConversation(quiet = false) {
   const wasBusy = busy;
+  window.lalaAvatar?.gesture("shrug");
   window.voice?.stopAll();                         // stop talking and listening
   if (wasBusy) {
     fetch("/api/stop", { method: "POST", headers: { "Content-Type": "application/json" },
@@ -295,6 +319,7 @@ function addTyping() {
 
 let streaming = null;  // the bubble the local model is currently writing into
 function streamDelta(text) {
+  window.lalaAvatar?.talkPulse(0.5);
   if (!streaming) {
     if (!text.trim()) return;
     streaming = document.createElement("div");
@@ -310,6 +335,7 @@ function streamDelta(text) {
   scrollDown();
 }
 function streamEnd(text) {
+  reactTo(text);
   window.city?.say(text);
   window.realMap?.say?.(text);
   window.voice?.speak(text);
@@ -424,8 +450,8 @@ function addFeedback(turnId) {
       const body = await res.json();
       bar.innerHTML = rating === "up" ? "<span>Thanks! 💙</span>" : "<span>Got it, Lala will do better.</span>";
       if (body.lesson) { toast(`📚 Lala learned: ${body.lesson}`); }
-      if (rating === "up") { setMood("proud"); pop(); say("Glad that helped!"); }
-      else { setMood("determined"); pop(); say("I'll remember that!"); }
+      if (rating === "up") { setMood("happy"); window.lalaAvatar?.gesture("dance"); say("Glad that helped!"); }
+      else { setMood("sad"); window.lalaAvatar?.gesture("nod"); say("I'll remember that!"); }
       renderMemory(body.memory);
     } catch (err) { bar.querySelector("span").textContent = "⚠️ " + err.message; }
   };
@@ -533,6 +559,7 @@ function fmtQty(q) { return Number.isInteger(q) ? String(q) : q.toFixed(4).repla
 
 // ---------------------------------------------------------------- face
 function setMood(mood) {
+  window.lalaAvatar?.setMood(mood);
   const face = FACES[mood] || FACES.happy;
   const av = $("avatar");
   av.setAttribute("class", `avatar mood-${mood}${busy ? " working" : ""}`);
@@ -544,6 +571,7 @@ function setMood(mood) {
 }
 
 function pop() {
+  window.lalaAvatar?.gesture("hop");
   const av = $("avatar");
   av.classList.remove("pop"); void av.getBoundingClientRect(); av.classList.add("pop");
 }

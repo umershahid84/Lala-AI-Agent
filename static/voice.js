@@ -191,6 +191,8 @@
 
   function setUi() {
     window.updateStop?.();
+    window.lalaAvatar?.setTalking(pending > 0);
+    window.lalaAvatar?.setListening(listening);
     const mic = $("mic");
     if (!mic) return;
     mic.classList.toggle("listening", listening);
@@ -324,6 +326,7 @@
   function greet(isNew) {
     const text = isNew ? `Nice to meet you, ${userName}! How may I help you?` : `Hello ${userName}! How may I help you?`;
     window.addLalaLine?.(text);
+    window.lalaAvatar?.gesture("wave");
     talk = $("hello-talk").checked && !!SR;
     setUi();
     speak(text, () => window.realMap?.promptIfNeeded());   // then ask for location if it's off

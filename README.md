@@ -31,6 +31,20 @@ Open <http://localhost:8000> and launch a mission, or open **📈 Lala's trading
 Without Robinhood configured, the trading desk uses a clearly labelled **simulated market**,
 so you can try everything right away.
 
+## 🧢 Lala in 3D (left panel)
+
+Lala himself lives in the left panel as a fully animated 3D character: his eyes blink and follow your mouse
+pointer, his eyebrows and cheeks move, and his mouth changes shape and moves when he talks.
+- **Moods:** happy, excited (grin and sparkles), thinking (hand on chin and a thought bubble), confused (head
+  tilt, shrug and a "?"), proud (hands on hips), sleepy (eyes shut, Zzz), mischievous (smirk), determined
+  (fist up), sad (head down and a tear), surprised ("O" mouth and a "!"), silly (tongue out and a wink).
+- **Moves:** wave, nod, head shake, jump and celebrate, shrug, thumbs-up, point, spin, happy dance, facepalm,
+  searching with his hand over his eyes, a bow, giggles and stretches.
+- **He reacts to what's happening:** waves when he greets you, thinks while he works, searches when he looks up
+  stores, points at directions, celebrates badges, good trades and arrivals, dances when you tap 👍, puts a hand
+  to his ear while listening, and shrugs when you press Stop. His face also follows the tone of what he says.
+- Click him for a surprise.
+
 ## 🗣️ Talking with Lala (voice & names)
 
 - **Every startup** shows who uses Lala ("🙂 I'm Bhola", "➕ Someone new"). Pick yourself and Lala says
