@@ -68,6 +68,7 @@ async function init() {
   if (savedBrain) $("brain").value = savedBrain;
   $("brain").onchange = () => { localSet("lala_brain", $("brain").value); window.deskSaveSettings?.(); checkBrains(); };
   checkBrains();
+  setTimeout(checkBrains, 30000); setTimeout(checkBrains, 120000);  // after the model has loaded (GPU or CPU?)
   loadMemory();
   $("reset").onclick = () => resetChat($("personality").value);
   $("composer").onsubmit = (e) => { e.preventDefault(); launch(); };
@@ -112,6 +113,21 @@ async function launch(opts = {}) {
   window.voice?.missionStarted();
   setBusy(true);
   const typing = addTyping();
+  // show how long Lala has been working; local models on a PC without a graphics card can be slow
+  const started = Date.now();
+  let slowHint = false;
+  const ticker = setInterval(() => {
+    const secs = Math.round((Date.now() - started) / 1000);
+    typing.querySelector(".secs").textContent = secs >= 5 ? `${secs}s` : "";
+    if (secs >= 45 && !slowHint && $("brain").value === "local") {
+      slowHint = true;
+      const h = document.createElement("div");
+      h.className = "slow-hint";
+      h.innerHTML = "🐢 The free local model is slow on this computer (it's probably running without a graphics card). " +
+        "For faster answers: a smaller model (<code>ollama pull qwen3.5:4b</code>) or the ☁️ Claude brain.";
+      $("feed").insertBefore(h, typing);
+    }
+  }, 1000);
 
   try {
     const res = await fetch("/api/mission", {
@@ -139,6 +155,7 @@ async function launch(opts = {}) {
   } catch (err) {
     addMsg("error", "⚠️ " + err.message);
   } finally {
+    clearInterval(ticker);
     typing.remove();
     setBusy(false);
     window.deskRefresh?.();
@@ -233,7 +250,7 @@ function addMsg(kind, text) {
 
 function addTyping() {
   const d = document.createElement("div");
-  d.className = "typing"; d.innerHTML = "<span></span><span></span><span></span>";
+  d.className = "typing"; d.innerHTML = "<span></span><span></span><span></span><small class=\"secs\"></small>";
   $("feed").append(d); scrollDown();
   return d;
 }
@@ -346,7 +363,7 @@ async function checkBrains() {
     } else if (!l.installed) {
       opt.textContent = `🏠 Free local model (run: ollama pull ${l.model})`;
     } else {
-      opt.textContent = `🏠 Free local · ${l.model}`;
+      opt.textContent = `🏠 Free local · ${l.model}${l.cpu_only ? " (no GPU: slow)" : ""}`;
     }
   } catch {}
 }

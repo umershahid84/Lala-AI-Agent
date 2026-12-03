@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Iterator
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -106,6 +106,15 @@ app = FastAPI(title="AgentPlay", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
+@app.middleware("http")
+async def always_fresh(request, call_next):
+    """Make browsers re-check the page and its scripts, so an update shows up after a normal reload."""
+    response = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 def player(pid: str) -> AgentState:
     with _lock:
         if pid not in _players:
@@ -146,8 +155,18 @@ class Feedback(BaseModel):
 
 
 @app.get("/")
-def index() -> FileResponse:
-    return FileResponse(STATIC / "index.html")
+def index() -> HTMLResponse:
+    """The page, with each script/stylesheet link tagged by its file's modification time (?v=...),
+    so browsers always load the current version after an update."""
+    import re
+
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+
+    def tag(m: re.Match) -> str:
+        f = STATIC / m.group(1)
+        return f'/static/{m.group(1)}?v={int(f.stat().st_mtime)}' if f.exists() else m.group(0)
+
+    return HTMLResponse(re.sub(r"/static/([\w.-]+\.(?:js|css))", tag, html))
 
 
 @app.get("/api/personalities")

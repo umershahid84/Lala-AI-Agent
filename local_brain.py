@@ -21,6 +21,7 @@ plain request -> run tools -> repeat loop over Ollama's /api/chat endpoint.
 from __future__ import annotations
 
 import json
+import logging
 import os
 from typing import Any, Iterator
 
@@ -38,11 +39,17 @@ PREFERRED = ["muse-glimmer", "qwen3.8", "nemotron-3.5-lightning", "gemma4:12b", 
 LOCAL_MODEL = CHOSEN_MODEL or DEFAULT_MODEL
 
 
+# Small models for computers without a usable graphics card: on the CPU a 12B model can take minutes per step.
+SMALL_FIRST = ["qwen3.5:4b", "qwen3:4b", "bonsai-2:4b", "gemma4:e4b", "llama3.2:3b", "llama3.2", "qwen2.5:3b",
+               "lfm3", "bonsai-2:2b", "qwen3.5:2b", "tev1:4b"]
+CPU_ONLY: bool | None = None   # learned after the first model load (None = not known yet)
+
+
 def _pick(installed: list[str]) -> str:
     if CHOSEN_MODEL:
         return CHOSEN_MODEL
     installed = [n for n in installed if not n.endswith("cloud")]  # never pick paid cloud models by ourselves
-    for want in PREFERRED:
+    for want in (SMALL_FIRST + PREFERRED if CPU_ONLY else PREFERRED):
         for name in installed:
             base = name.removesuffix(":latest")
             if base == want or (":" not in want and base.split(":")[0] == want):
@@ -58,6 +65,7 @@ KEEP_ALIVE = os.environ.get("LALA_LOCAL_KEEP_ALIVE", "60m")   # keep the model l
 THINK = os.environ.get("LALA_LOCAL_THINK", "0") == "1"       # "thinking" is slow on most PCs: off by default
 
 _think_supported: dict[str, bool] = {}
+log = logging.getLogger("agentplay")
 
 
 class LocalBrainError(Exception):
@@ -75,7 +83,8 @@ def status() -> dict:
     LOCAL_MODEL = _pick(models)
     installed = any(m == LOCAL_MODEL or m.split(":")[0] == LOCAL_MODEL for m in models) or \
         any(m == f"{LOCAL_MODEL}:latest" for m in models)
-    return {"available": True, "installed": installed, "model": LOCAL_MODEL, "models": models, "url": OLLAMA_URL}
+    return {"available": True, "installed": installed, "model": LOCAL_MODEL, "models": models, "url": OLLAMA_URL,
+            "cpu_only": CPU_ONLY}
 
 
 def _tool_specs(tools: list[Any]) -> tuple[list[dict], dict[str, Any]]:
@@ -145,15 +154,53 @@ def _chat_stream(messages: list[dict], specs: list[dict]) -> Iterator[tuple[str,
     yield "message", out
 
 
+def _load(model: str) -> None:
+    # same num_ctx as real requests, otherwise Ollama loads the model a second time on the first question
+    httpx.post(f"{OLLAMA_URL}/api/generate", timeout=600,
+               json={"model": model, "keep_alive": KEEP_ALIVE, "options": {"num_ctx": LOCAL_CTX}})
+
+
+def _runs_on_cpu(model: str) -> bool | None:
+    """Ask Ollama how much of the loaded model sits in graphics memory (size_vram vs size)."""
+    try:
+        for m in httpx.get(f"{OLLAMA_URL}/api/ps", timeout=5).json().get("models", []):
+            if m.get("name") == model or m.get("model") == model:
+                size, vram = m.get("size") or 0, m.get("size_vram") or 0
+                return bool(size) and vram / size < 0.5
+    except (httpx.HTTPError, ValueError):
+        pass
+    return None
+
+
 def warm_up() -> None:
-    """Load the model into memory ahead of the first question (the first load can take a while)."""
-    if not status().get("installed"):
+    """Load the model ahead of the first question, find out whether it runs on a graphics card, and on a
+    CPU-only computer switch to a small installed model (much faster) when there is one."""
+    global CPU_ONLY
+    st = status()
+    if not st.get("installed"):
         return
     try:
-        httpx.post(f"{OLLAMA_URL}/api/generate", json={"model": LOCAL_MODEL, "keep_alive": KEEP_ALIVE},
-                   timeout=300)
+        _load(LOCAL_MODEL)
     except httpx.HTTPError:
-        pass
+        return
+    cpu = _runs_on_cpu(LOCAL_MODEL)
+    if cpu is None:
+        return
+    CPU_ONLY = cpu
+    if cpu:
+        big = LOCAL_MODEL
+        small = status()["model"]  # re-pick with small models first
+        if small != big:
+            log.warning("Local brain: %s runs on the CPU here (slow); using the smaller %s instead. "
+                        "Set LALA_LOCAL_MODEL to override.", big, small)
+            try:
+                httpx.post(f"{OLLAMA_URL}/api/generate", timeout=60, json={"model": big, "keep_alive": 0})  # free RAM
+                _load(small)
+            except httpx.HTTPError:
+                pass
+        else:
+            log.warning("Local brain: %s runs on the CPU here, so answers will be slow. For speed: "
+                        "`ollama pull qwen3.5:4b`, or use the Claude brain.", big)
 
 
 def run_local(state: Any, system: str, tools: list[Any], user_text: str, max_steps: int,

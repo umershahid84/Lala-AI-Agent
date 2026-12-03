@@ -72,8 +72,9 @@ Pick Lala's brain in the top bar:
 check with `ollama ps` while Lala is answering: "GPU" is fast, "CPU" is slow). To keep him quick, the free brain:
 streams his answer word by word, skips "thinking" (set `LALA_LOCAL_THINK=1` to allow it), keeps the model
 loaded for an hour, gets a short instruction set and only the tools it needs (trading tools only when you
-talk about trading), and the model is pre-loaded when the app starts. If it's still slow, use a smaller model
-(`qwen3.5:4b`) or the Claude brain. Web search is only available with the Claude brain.
+talk about trading), and the model is pre-loaded when the app starts. If Ollama reports the model is running on the CPU, Lala automatically switches to a small installed model
+(`qwen3.5:4b`, `llama3.2:3b`, …) and says so in the terminal; `ollama pull qwen3.5:4b` gives the best small one.
+Set `LALA_LOCAL_MODEL` to force a specific model. For speed and quality together, use the Claude brain. Web search is only available with the Claude brain.
 
 **How Lala keeps getting better (with either brain):**
 - **👍 / 👎 on every answer.** Tap 👎 and type what he should do differently ("always tell me the walking
