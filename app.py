@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+import queue
 import threading
 import time
 import uuid
@@ -15,6 +16,7 @@ from pathlib import Path
 from typing import Iterator
 
 from fastapi import FastAPI, HTTPException
+from starlette.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -41,6 +43,7 @@ trade_lock = threading.Lock()  # one trading session at a time (manual or automa
 
 _players: dict[str, AgentState] = {}
 _busy: set[str] = set()
+_running: dict[str, AgentState] = {}  # the Lala currently answering each person (chat or trade session)
 _lock = threading.Lock()
 
 
@@ -211,29 +214,77 @@ def mission(req: MissionRequest) -> StreamingResponse:
     state = AgentState(personality="lala") if req.trade_session else player(req.player_id)
     needs_trade_lock = state.personality == "lala"
 
-    def stream() -> Iterator[str]:
+    # The answer runs in its own worker thread, which always finishes and cleans up (busy flag, locks)
+    # even if the browser goes away; the response just relays its events. If the browser disconnects
+    # mid-answer, Lala is told to stop so the model doesn't keep working for nobody.
+    events: queue.Queue = queue.Queue()
+    cancel = threading.Event()  # this answer's own stop switch: a late stop for an old answer can't hit this one
+    state.cancel = cancel
+    with _lock:
+        _running[req.player_id] = state
+
+    def work() -> None:
         locked = False
         try:
             if needs_trade_lock:
                 locked = trade_lock.acquire(timeout=1)
                 if not locked:
-                    yield f"data: {json.dumps({'type': 'error', 'text': 'Lala is busy with an automatic trading session. Try again in a minute!'})}\n\n"
+                    events.put({"type": "error", "text": "Lala is busy with an automatic trading session. "
+                                                         "Try again in a minute!"})
                     return
             account.ensure_month()
-            yield f"data: {json.dumps({'type': 'who', 'name': PERSONALITIES[state.personality]['name']})}\n\n"
+            events.put({"type": "who", "name": PERSONALITIES[state.personality]["name"]})
             for event in run_mission(state, text[:4000], effort=req.effort, web=req.web,
                                      account=account, market=market, brain=req.brain,
                                      trade_session=req.trade_session,
                                      world="game" if req.world == "game" else "real"):
-                yield f"data: {json.dumps(event, default=str)}\n\n"
+                events.put(event)
+        except Exception as err:  # never leave the user hanging without a message
+            log.exception("Mission failed")
+            events.put({"type": "error", "text": f"Something went wrong: {err}"})
         finally:
             if locked:
                 trade_lock.release()
             with _lock:
                 _busy.discard(req.player_id)
+                if _running.get(req.player_id) is state:
+                    del _running[req.player_id]
+            events.put(None)
+
+    threading.Thread(target=work, daemon=True, name=f"mission-{req.player_id[:6]}").start()
+
+    async def stream():
+        finished = False
+        try:
+            while True:
+                try:
+                    event = await run_in_threadpool(events.get, True, 1.0)
+                except queue.Empty:
+                    continue
+                if event is None:
+                    finished = True
+                    break
+                yield f"data: {json.dumps(event, default=str)}\n\n"
+        finally:
+            if not finished:
+                cancel.set()  # browser left (closed, reloaded, or Stop): stop the work too
 
     return StreamingResponse(stream(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+class StopRequest(BaseModel):
+    player_id: str
+
+
+@app.post("/api/stop")
+def stop(req: StopRequest) -> dict:
+    """The Stop button: Lala stops the answer he's working on (and the model stops generating)."""
+    with _lock:
+        st = _running.get(req.player_id) or _players.get(req.player_id)
+    if st:
+        st.cancel.set()
+    return {"stopping": bool(st)}
 
 
 # ---------------------------------------------------------------------------

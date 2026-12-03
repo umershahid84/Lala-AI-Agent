@@ -38,6 +38,9 @@ so you can try everything right away.
 - **New people** are asked *"How would you like me to address you?"*. Say it ("call me Bhola") or type it,
   then confirm. Each person gets their own name and their own memory; the trading account is shared.
   Change your name any time by telling Lala ("call me Captain from now on"), or use **switch** under his avatar.
+- **⏹ Stop:** while Lala is answering, talking or listening, a red **⏹ Stop** button appears next to Launch
+  (or press **Esc**, or say **"stop"** / **"end conversation"**). It stops his answer (the model stops
+  working too), his voice, and hands-free listening at once. Then just ask the next thing.
 - **🎤 Talk mode (hands-free):** tap the mic, speak, and Lala answers out loud, then listens again.
   Say **"yes" / "let's go"** or **"no" / "cancel"** to answer a trip card, and **"stop listening"** to end.
   Tap the mic while he's talking to interrupt him.

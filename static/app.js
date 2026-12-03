@@ -39,6 +39,7 @@ const MISSIONS = [
 
 let state = { player_id: localGet("agentplay_id"), personality: "lala", name: "Lala", level: 1, speaker: "Lala" };
 let busy = false;
+let missionAbort = null;   // AbortController for the answer in progress
 let speechTimer;
 
 function localGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
@@ -111,6 +112,7 @@ async function launch(opts = {}) {
   $("feed").querySelector(".welcome")?.remove();
   addMsg("user", opts.tradeSession ? "▶ Let Lala trade now" : text);
   window.voice?.missionStarted();
+  missionAbort = new AbortController();
   setBusy(true);
   const typing = addTyping();
   // show how long Lala has been working; local models on a PC without a graphics card can be slow
@@ -131,7 +133,7 @@ async function launch(opts = {}) {
 
   try {
     const res = await fetch("/api/mission", {
-      method: "POST", headers: { "Content-Type": "application/json" },
+      method: "POST", headers: { "Content-Type": "application/json" }, signal: missionAbort.signal,
       body: JSON.stringify({ player_id: state.player_id, message: text, effort: $("effort").value,
                              web: $("web").checked, trade_session: !!opts.tradeSession, brain: $("brain").value,
                              world: window.getWorld?.() || "real" }),
@@ -153,8 +155,10 @@ async function launch(opts = {}) {
       }
     }
   } catch (err) {
-    addMsg("error", "⚠️ " + err.message);
+    if (err.name !== "AbortError") addMsg("error", "⚠️ " + err.message);
   } finally {
+    missionAbort = null;
+    if (streaming) { streaming.classList.add("cut"); streaming = null; }  // half-written answer stays as it was
     clearInterval(ticker);
     typing.remove();
     setBusy(false);
@@ -206,6 +210,7 @@ async function handle(ev, typing) {
     case "real_route": feed.append(window.realMap.route(ev.proposal)); break;
     case "real_location": window.realMap?.setLocation(ev); break;
     case "need_location": window.realMap?.requireLocation(); break;
+    case "stopped": break;  // the server confirmed the stop
     case "profile": window.voice?.setName(ev.name); toast(`🙂 Lala will call you ${ev.name}`); break;
     case "city_highlight": window.city?.highlight(ev); break;
     case "route_proposal": feed.append(window.city.propose(ev.proposal)); break;
@@ -230,11 +235,44 @@ async function handle(ev, typing) {
 
 function setBusy(b) {
   busy = b;
+  updateStop();
   $("send").disabled = b;
   $("personality").disabled = b;
   $("reset").disabled = b;
   $("avatar").classList.toggle("working", b);
   $("send").textContent = b ? "Working…" : "Launch 🚀";
+}
+
+// ---------------------------------------------------------------- Stop
+function updateStop() {
+  const active = busy || window.voice?.isActive?.();
+  $("stop").classList.toggle("hidden", !active);
+}
+window.updateStop = updateStop;
+
+async function stopConversation(quiet = false) {
+  const wasBusy = busy;
+  window.voice?.stopAll();                         // stop talking and listening
+  if (wasBusy) {
+    fetch("/api/stop", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ player_id: state.player_id }) }).catch(() => {});
+    missionAbort?.abort();                         // stop waiting right away
+  }
+  if (!quiet && (wasBusy || $("stop").offsetParent)) addNote("⏹ Stopped. Ask me anything when you're ready.");
+  setMood("happy");
+  updateStop();
+}
+window.stopConversation = stopConversation;
+$("stop").onclick = () => stopConversation();
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("hello")?.offsetParent && (busy || window.voice?.isActive?.())) { e.preventDefault(); stopConversation(); }
+});
+
+function addNote(text) {
+  const d = document.createElement("div");
+  d.className = "note-line";
+  d.textContent = text;
+  $("feed").append(d); scrollDown();
 }
 
 // ---------------------------------------------------------------- feed rendering

@@ -158,6 +158,11 @@
     if (onceHeard) { const cb = onceHeard; onceHeard = null; stopListening(); cb(text); return; }
     stopListening();
     const lower = text.toLowerCase().replace(/[.!?,]/g, "").trim();
+    if (/^(stop|stop it|stop conversation|end conversation|end the conversation|cancel that|that's enough|thats enough)$/.test(lower)) {
+      $("input").value = "";
+      window.stopConversation ? window.stopConversation() : stopAll();
+      return;
+    }
     if (/^(stop listening|stop talking|goodbye|bye|that's all|thats all)\b/.test(lower)) {
       talk = false; setUi();
       $("input").value = "";
@@ -176,7 +181,16 @@
   }
 
   // ------------------------------------------------------------ mic button & UI state
+  function stopAll() {
+    talk = false;
+    onceHeard = null;
+    stopListening();
+    stopSpeaking();
+    setUi();
+  }
+
   function setUi() {
+    window.updateStop?.();
     const mic = $("mic");
     if (!mic) return;
     mic.classList.toggle("listening", listening);
@@ -303,6 +317,8 @@
 
   window.voice = {
     speak,
+    stopAll,
+    isActive: () => talk || listening || pending > 0,
     missionStarted() { missionRunning = true; stopListening(); setUi(); },
     missionDone() { missionRunning = false; setUi(); afterSpeech(); },
     setName(name) { setName(name); },

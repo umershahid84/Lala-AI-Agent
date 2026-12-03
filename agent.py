@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ast
 import json
+import threading
 import operator
 import random
 import re
@@ -127,6 +128,7 @@ class AgentState:
     city: CityState = field(default_factory=CityState)  # where Lala is in Lalaville
     local_history: list[dict[str, Any]] = field(default_factory=list)  # chat history for the local brain
     real: dict[str, Any] = field(default_factory=dict)  # the user's real location, places found, routes
+    cancel: threading.Event = field(default_factory=threading.Event)  # this answer's stop switch (new per answer)
 
     def emit(self, event: dict[str, Any]) -> None:
         self.pending.append(event)
@@ -413,6 +415,10 @@ def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: 
 
         try:
             yield from run_local(state, system, tools, user_text, MAX_STEPS, trace)
+            if state.cancel.is_set():
+                state.pending.clear()
+                yield {"type": "stopped"}
+                return
         except LocalBrainError as err:
             state.city.notes[:0] = notes
             state.missions -= 1
@@ -440,6 +446,8 @@ def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: 
             )
             step = 0
             for message in runner:
+                if state.cancel.is_set():
+                    break  # Stop pressed while Claude was answering: drop this reply
                 step += 1
                 yield {"type": "energy", "step": step, "max_steps": MAX_STEPS}
                 state.history.append(message.to_param())
@@ -450,6 +458,14 @@ def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: 
                     yield {"type": "say", "text": "Hmm, that's a mission I can't take on. Try another one?"}
                     break
 
+                if state.cancel.is_set():
+                    # Stopped before the tools ran: answer each tool call so the conversation stays valid
+                    calls = [b for b in message.content if b.type == "tool_use"]
+                    if calls:
+                        state.history.append({"role": "user", "content": [
+                            {"type": "tool_result", "tool_use_id": b.id, "content": "Stopped by the user.",
+                             "is_error": True} for b in calls]})
+                    break
                 # Run the tools Claude asked for (the runner caches and reuses this response).
                 results = runner.generate_tool_call_response() if message.stop_reason == "tool_use" else None
                 yield from state.pending
@@ -469,6 +485,10 @@ def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: 
             else:
                 if step >= MAX_STEPS and state.history and state.history[-1]["role"] == "user":
                     yield {"type": "say", "text": "*yawns* ...out of energy for this mission! Ask me to keep going."}
+            if state.cancel.is_set():
+                state.pending.clear()
+                yield {"type": "stopped"}
+                return
         except (anthropic.APIError, TypeError) as err:
             # The SDK raises TypeError when no API key is configured at all; anything else is a real bug.
             if isinstance(err, TypeError) and "authentication" not in str(err).lower():

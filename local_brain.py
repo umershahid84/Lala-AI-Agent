@@ -107,7 +107,7 @@ def _request(messages: list[dict], specs: list[dict], think: bool) -> dict:
     return body
 
 
-def _chat_stream(messages: list[dict], specs: list[dict]) -> Iterator[tuple[str, Any]]:
+def _chat_stream(messages: list[dict], specs: list[dict], cancel: Any = None) -> Iterator[tuple[str, Any]]:
     """Stream one model reply. Yields ("delta", text) while the answer is being written, then
     ("message", full_message). Streaming lets the UI show words as soon as they're generated."""
     think = THINK and _think_supported.get(LOCAL_MODEL, True)
@@ -118,13 +118,16 @@ def _chat_stream(messages: list[dict], specs: list[dict]) -> Iterator[tuple[str,
                 text = r.read().decode(errors="replace")
                 if r.status_code == 400 and think and "think" in text.lower():
                     _think_supported[LOCAL_MODEL] = False  # model can't "think": ask again without it
-                    yield from _chat_stream(messages, specs)
+                    yield from _chat_stream(messages, specs, cancel)
                     return
                 if r.status_code == 404:
                     raise LocalBrainError(f"The model '{LOCAL_MODEL}' isn't installed. Run `ollama pull {LOCAL_MODEL}`.")
                 raise LocalBrainError(f"Ollama error {r.status_code}: {text[:200]}")
             content, thinking, calls = [], [], []
             for line in r.iter_lines():
+                if cancel is not None and cancel.is_set():
+                    yield "stopped", None  # leaving the `with` closes the connection; Ollama stops too
+                    return
                 if not line.strip():
                     continue
                 chunk = json.loads(line)
@@ -216,12 +219,19 @@ def run_local(state: Any, system: str, tools: list[Any], user_text: str, max_ste
         yield {"type": "energy", "step": step, "max_steps": max_steps}
         msg: dict = {}
         streamed = False
-        for kind, value in _chat_stream([{"role": "system", "content": system}, *history[-HISTORY_LIMIT:], *turn], specs):
+        stopped = False
+        for kind, value in _chat_stream([{"role": "system", "content": system}, *history[-HISTORY_LIMIT:], *turn],
+                                        specs, getattr(state, "cancel", None)):
+            if kind == "stopped":
+                stopped = True
+                break
             if kind == "delta":
                 streamed = True
                 yield {"type": "say_delta", "text": value}
             else:
                 msg = value
+        if stopped or state.cancel.is_set():
+            break  # Stop pressed: keep what was finished, drop the half-written reply
         if msg.get("thinking"):
             yield {"type": "thought", "text": msg["thinking"]}
         content = (msg.get("content") or "").strip()
