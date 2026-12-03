@@ -123,7 +123,15 @@ map © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Th
 services; Lala keeps to their fair-use limits (about one search per second). Distances are in miles; set
 `LALA_UNITS=km` for kilometres.
 
-## 🏙️ Lalaville
+## 🏙️ Lalaville (3D)
+
+Lalaville is drawn in 3D (three.js): a low-poly town with brick buildings and glowing windows, rooftop
+water tanks, street lamps, working traffic lights, blocky people and cars, and a 3D Lala in his blue hoodie
+and orange cap. The camera follows Lala at street level (drag to look around, scroll to zoom); **🏙️ Whole town**
+zooms out. Buildings that get between the camera and Lala turn see-through. It's an original design, built
+from simple shapes in code. Without WebGL the app falls back to the flat 2D town.
+
+### How the town works
 
 | | |
 |---|---|

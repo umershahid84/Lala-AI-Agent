@@ -112,6 +112,7 @@
               <button id="locate" class="ghost" type="button" title="Use my location">📍</button>
               <form id="loc-form"><input id="loc-input" placeholder="Set location: address or city" autocomplete="off"></form>
             </div>
+            <button id="follow-lala" class="ghost follow-btn" type="button" title="Switch between following Lala and seeing the whole town">🏙️ Whole town</button>
             <span id="city-clock"></span>
             <button id="city-toggle" class="ghost" type="button">▾ Hide map</button>
           </div>
@@ -242,5 +243,10 @@
   <script src="/static/city.js"></script>
   <script src="/static/real.js"></script>
   <script src="/static/voice.js"></script>
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+                   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+  </script>
+  <script type="module" src="/static/city3d.js"></script>
 </body>
 </html>

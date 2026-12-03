@@ -7,7 +7,7 @@ This is the permanent home of the project (moved from the `ai-agent/` folder of 
 - Code map: `agent.py` (Lala, tools, agent loop for both brains), `local_brain.py` (free local model via Ollama),
   `memory.py` (long-term memory per person, feedback, training log), `profiles.py` (users and their names), `export_training.py` (fine-tuning dataset),
   `realworld.py` (real map: OpenStreetMap places, OSRM routes, Open Prices), `city.py` (Lalaville game town), `trading.py` (paper account), `market.py` (Robinhood MCP read-only / simulated market),
-  `app.py` (FastAPI server + scheduler), `static/` (UI; `city.js` is the animated town, `voice.js` the greeting/names/speech, `real.js` the real map).
+  `app.py` (FastAPI server + scheduler), `static/` (UI; `city.js` simulates the town (and draws the 2D fallback), `city3d.js` draws it in 3D with three.js, `voice.js` the greeting/names/speech, `real.js` the real map).
 - Never invent prices: real prices only come from Open Prices or web search; otherwise say it's general knowledge.
 - The app is called **Agent Lala** (never "AgentPlay"). Lala is a guy: always he/him in UI text, docs and prompts.
 - Trading is paper-only: `market.py` must never call Robinhood order tools (see `ALLOWED_TOOLS`).

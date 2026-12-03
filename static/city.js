@@ -236,6 +236,21 @@
     staticHour = new Date().getHours();
   }
 
+  function lampPositionsTiles() {
+    const list = [];
+    for (const k of roads) {
+      const [x, y] = k.split(",").map(Number);
+      if (isInter(x, y) || (x + y) % 3) continue;
+      const horizontal = city.rows[y] !== undefined;
+      for (const s of [-1, 1]) {
+        const nx = horizontal ? x : x + s, ny = horizontal ? y + s : y;
+        if (isRoad(nx, ny) || nx < 0 || ny < 0 || nx >= city.width || ny >= city.height) continue;
+        list.push([x + (horizontal ? 0 : s * 0.42), y + (horizontal ? s * 0.42 : 0)]);
+      }
+    }
+    return list;
+  }
+
   let lampCache = null;
   function lampPositions() {
     if (lampCache && lampCache.T === T && lampCache.offX === offX) return lampCache.list;
@@ -560,9 +575,24 @@
 
   // ------------------------------------------------------------ frame loop
   let last = performance.now();
+  function simulate(dt) {
+    // the town's life, independent of how it's drawn (2D canvas here, or the 3D view in city3d.js)
+    clock += dt;
+    walkers.forEach((w, i) => updateWalker(w, i, dt));
+    const obs = obstacles();
+    for (const v of vehicles) updateVehicle(v, dt, obs);
+    updateLala(dt);
+  }
+
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
-    if (!city || canvas.offsetParent === null) { requestAnimationFrame(frame); return; }
+    if (!city) { requestAnimationFrame(frame); return; }
+    if (window.city3d?.active) {            // the 3D view draws the town: just keep it alive
+      simulate(dt);
+      window.city3d.render(now / 1000, dt);
+      requestAnimationFrame(frame); return;
+    }
+    if (canvas.offsetParent === null) { requestAnimationFrame(frame); return; }
     clock += dt;
     if (!staticLayer || staticHour !== new Date().getHours()) buildStatic();
     const time = now / 1000;
@@ -785,6 +815,18 @@
 
   // read-only peek for debugging/tests: window.cityDebug.vehicles etc.
   window.cityDebug = { vehicles, walkers, lala, signal: (x, y, axis) => signal(x, y, axis), isInter: (x, y) => isInter(x, y) };
+  // what the 3D view reads each frame
+  window.citySim = {
+    get city() { return city; }, vehicles, walkers, lala, ducks,
+    get route() { return route; }, get highlights() { return highlights; }, get speech() { return speech; },
+    signal: (x, y, axis) => signal(x, y, axis), isInter: (x, y) => isInter(x, y), isRoad: (x, y) => isRoad(x, y),
+    rightOf, nightLevel, lampPositionsTiles,
+    clickPlace(p) {
+      const input = $("input");
+      input.value = p.store ? `What's good at ${p.name} today? Take me there if it's open.` : `Take me to ${p.name}!`;
+      input.focus();
+    },
+  };
 
   window.city = {
     highlight(ev) { highlights = { item: ev.item, results: ev.results, until: performance.now() / 1000 + 90 }; },

@@ -507,3 +507,24 @@ tr.total td { font-weight: 900; border-top: 1px solid var(--panel-edge); }
 .chat .composer { align-items: center; }
 .chat .composer #send { height: 38px; padding: 0 12px; font-size: 13.5px; border-radius: 10px; }
 .chat .composer .mic, .chat .composer .stop { height: 38px; border-radius: 10px; }
+
+/* ---------- 3D Lalaville ---------- */
+#tab-chat .city-canvas { position: relative; }
+body.has-city3d #city { display: none; }
+.city3d-canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; cursor: grab; touch-action: none; }
+.city3d-canvas:active { cursor: grabbing; }
+.city3d-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.place3d-label { position: absolute; left: 0; top: 0; white-space: nowrap; font: 700 10px ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  letter-spacing: .08em; color: #f2ead8; background: #15131cdd; border: 1px solid #ffffff22; border-radius: 4px; padding: 3px 7px; }
+.place3d-label i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #ffc542; margin-right: 6px; vertical-align: 1px; }
+.place3d-label.closed { color: #9a93ad; } .place3d-label.closed i { background: #6b6680; }
+.place3d-label.hit { background: #f2ead8; color: #15131c; } .place3d-label.best { background: #ffd166; color: #15131c; }
+.lala3d-tag { position: absolute; left: 0; top: 0; pointer-events: none; }
+.lala3d-tag b { font: 800 10px ui-monospace, Menlo, Consolas, monospace; letter-spacing: .1em; color: #fff; background: #1e88e5;
+  border-radius: 4px; padding: 2px 7px; box-shadow: 0 2px 8px #0008; }
+.lala3d-bubble { position: absolute; left: 0; top: 0; max-width: 280px; padding: 10px 12px; font-size: 13px; line-height: 1.4; color: #f4efe6;
+  background: #15131ce6; border-left: 3px solid #ffc542; border-radius: 4px; box-shadow: 0 8px 24px #0009; pointer-events: none; }
+.lala3d-bubble small { display: block; font: 700 10px ui-monospace, Menlo, Consolas, monospace; letter-spacing: .12em; color: #ffc542; margin-bottom: 4px; }
+.follow-btn { display: none; padding: 3px 10px; font-size: 12px; }
+body.has-city3d[data-world="game"] .follow-btn { display: inline-block; }
+.follow-btn.on { border-color: #ffc542; color: #ffc542; }

@@ -18,6 +18,7 @@
   window.getWorld = () => world;
   function setWorld(w) {
     world = w;
+    document.body.dataset.world = w;
     store.set("lala_world", w);
     document.querySelectorAll(".world-switch button").forEach((b) => b.classList.toggle("active", b.dataset.world === w));
     $("real-map").classList.toggle("hidden", w !== "real");
