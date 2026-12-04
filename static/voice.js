@@ -58,32 +58,63 @@
   if (store.get("lala_speak") === "0" && $("speak-on")) $("speak-on").checked = false;
 
   // ------------------------------------------------------------ speaking
+  // Turn Lala's markdown answer into what he should say: one entry per line (bullets, numbered steps,
+  // headings, table rows each become their own sentence, so he pauses between them instead of running
+  // them together), with symbols, links and emoji left out.
   function clean(text) {
-    return String(text)
-      .replace(/```[\s\S]*?```/g, " ")
-      .replace(/https?:\/\/\S+/g, "a link")
-      .replace(/[*_`#>~|]/g, "")
+    const lines = String(text)
+      .replace(/```[\s\S]*?```/g, "\n")
       .replace(/\[(.*?)\]\(.*?\)/g, "$1")
-      .replace(/\p{Extended_Pictographic}|️|‍/gu, "")
-      .replace(/^\s*[-•]\s+/gm, "")
-      .replace(/\s+/g, " ")
-      .trim();
-  }
-  function chunks(text) {
-    // short pieces: some browsers stop long utterances half-way
-    const parts = text.match(/[^.!?]+[.!?]*/g) || [text];
+      .replace(/https?:\/\/\S+/g, "a link")
+      .split(/\n+/);
     const out = [];
-    for (const p of parts) {
-      const last = out[out.length - 1];
-      if (last && (last + p).length < 180) out[out.length - 1] = last + p; else out.push(p.trim());
+    for (let line of lines) {
+      if (/^\s*\|?\s*:?-{3,}/.test(line)) continue;                       // table divider |---|---|
+      line = line
+        .replace(/^\s*(?:[-*•+]|\d{1,2}[.)])\s+/, "")                     // bullet or "1." / "1)" marker
+        .replace(/^\s*#{1,6}\s*/, "")                                       // heading
+        .replace(/^\s*>\s?/, "")                                            // quote
+        .replace(/\s*\|\s*/g, ", ").replace(/^,\s*|,\s*$/g, "")            // table cells
+        .replace(/[*_`#~]/g, "")
+        .replace(/\p{Extended_Pictographic}|\uFE0F|\u200D/gu, "")
+        .replace(/\s*(→|->|—)\s*/g, ", ")
+        .replace(/\s+/g, " ")
+        .trim();
+      if (!/[\p{L}\p{N}]/u.test(line)) continue;
+      // every line ends a sentence, so the voice takes a breath before the next bullet
+      line = line.replace(/[:;,]$/, "");
+      if (!/[.!?]["')\]]?$/.test(line)) line += ".";
+      out.push(line);
     }
-    return out.filter(Boolean);
+    return out;
+  }
+  // Short pieces: some browsers stop long utterances half-way, and a new utterance always gets a clear pause.
+  // Each line is spoken on its own; long lines are split at sentence ends (not inside "$3.09" or "e.g."),
+  // and very long sentences at commas.
+  function chunks(lines) {
+    const out = [];
+    for (const line of lines) {
+      const sentences = line.split(/(?<=[.!?]["')\]]?)\s+(?=["'(\[]?[\p{Lu}\p{N}$£€])/u);
+      let cur = "";
+      for (let sen of sentences) {
+        while (sen.length > 220) {                       // a very long sentence: break at a comma
+          const cut = sen.lastIndexOf(", ", 200);
+          if (cut < 60) break;
+          if (cur) { out.push(cur); cur = ""; }
+          out.push(sen.slice(0, cut + 1)); sen = sen.slice(cut + 2);
+        }
+        if (cur && (cur + " " + sen).length > 180) { out.push(cur); cur = sen; }
+        else cur = cur ? cur + " " + sen : sen;
+      }
+      if (cur) out.push(cur);
+    }
+    return out;
   }
   function speak(text, onDone, opts = {}) {
-    const t = clean(text);
-    if (!synth || (!speakOn() && !opts.force) || !t) { onDone?.(); afterSpeech(); return; }
+    const lines = clean(text);
+    if (!synth || (!speakOn() && !opts.force) || !lines.length) { onDone?.(); afterSpeech(); return; }
     stopListening();
-    const parts = chunks(t);
+    const parts = chunks(lines);
     for (const [i, piece] of parts.entries()) {
       const u = new SpeechSynthesisUtterance(piece);
       if (voice) { u.voice = voice; u.lang = voice.lang; }
