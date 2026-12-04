@@ -1,5 +1,5 @@
-// The real map: OpenStreetMap data drawn by MapLibre in a dark, tilted 3D night style (real buildings
-// raised in 3D). Shows where you are, the places Lala finds, and real directions he proposes
+// The real map: OpenStreetMap data drawn by MapLibre, tilted in 3D with real buildings raised. It is light
+// in the daytime and dark at night (worked out from the sun where you are; the ☀️/🌙 button overrides it). Shows where you are, the places Lala finds, and real directions he proposes
 // (Let's go / Cancel / Open in Google Maps). real3d.js adds blocky people, cars and a 3D Lala on top.
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -31,60 +31,121 @@
   document.querySelectorAll(".world-switch button").forEach((b) => (b.onclick = () => setWorld(b.dataset.world)));
 
   // ------------------------------------------------------------ map
-  const STYLE = "https://tiles.openfreemap.org/styles/dark";
+  const STYLES = { day: "https://tiles.openfreemap.org/styles/liberty", night: "https://tiles.openfreemap.org/styles/dark" };
   const whenReady = (fn) => (ready ? fn() : queue.push(fn));
+  let themeMode = store.get("lala_map_theme") || "auto";   // auto | day | night
+  let theme = null;                                         // what the map shows now: day | night
+  let routeData = null, routePending = true;                // kept so a style switch can redraw the route
+
+  // is the sun up where you are? (good to a few minutes, plenty for picking map colours)
+  function sunIsUp(lat, lon, d = new Date()) {
+    const rad = Math.PI / 180;
+    const day = (d - Date.UTC(d.getUTCFullYear(), 0, 0)) / 864e5;
+    const decl = -23.44 * Math.cos((2 * Math.PI / 365) * (day + 10)) * rad;
+    const hourAngle = ((d.getUTCHours() + d.getUTCMinutes() / 60 + lon / 15) - 12) * 15 * rad;
+    const alt = Math.asin(Math.sin(lat * rad) * Math.sin(decl) + Math.cos(lat * rad) * Math.cos(decl) * Math.cos(hourAngle));
+    return alt > -3 * rad;   // still light during the first part of dusk
+  }
+  function wantedTheme() {
+    if (themeMode !== "auto") return themeMode;
+    if (loc) return sunIsUp(loc.lat, loc.lon) ? "day" : "night";
+    const h = new Date().getHours();
+    return h >= 7 && h < 19 ? "day" : "night";
+  }
+  const THEME_LABEL = { auto: "🌓 Auto", day: "☀️ Day", night: "🌙 Night" };
+  function showThemeButton() {
+    const b = $("map-theme");
+    if (!b) return;
+    b.textContent = themeMode === "auto" ? (theme === "night" ? "🌙 Auto" : "☀️ Auto") : THEME_LABEL[themeMode];
+    b.title = `Map colours: ${themeMode === "auto" ? "automatic (light by day, dark at night)" : themeMode + " only"}. Click to change.`;
+  }
+  function applyTheme() {
+    const want = wantedTheme();
+    showThemeButton();
+    if (!map || want === theme) return;
+    theme = want;
+    document.body.dataset.maptheme = theme;
+    ready = false;
+    map.setStyle(STYLES[theme], { diff: false });   // "style.load" re-adds our buildings, route and 3D layer
+    showThemeButton();
+  }
+  if ($("map-theme")) $("map-theme").onclick = () => {
+    themeMode = { auto: "day", day: "night", night: "auto" }[themeMode];
+    store.set("lala_map_theme", themeMode);
+    applyTheme();
+    showThemeButton();
+  };
+  setInterval(applyTheme, 5 * 60 * 1000);   // sunrise / sunset while the page is open
+
   function initMap() {
     if (map || typeof maplibregl === "undefined") return;
+    theme = wantedTheme();
+    document.body.dataset.maptheme = theme;
     map = new maplibregl.Map({
-      container: "real-map", style: STYLE, center: [-98.35, 39.5], zoom: 3.4, maxPitch: 70,
+      container: "real-map", style: STYLES[theme], center: [-98.35, 39.5], zoom: 3.4, maxPitch: 70,
       attributionControl: { compact: true },
     });
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-left");
-    map.on("load", () => {
-      nightStyle();
+    window.realMapApi = { map, maplibregl, lalaLngLat: () => lalaAt, theme: () => theme };
+    map.on("style.load", () => {
+      decorate();
       ready = true;
       queue.splice(0).forEach((fn) => fn());
-      window.realMapApi = { map, maplibregl, lalaLngLat: () => lalaAt };
-      window.dispatchEvent(new Event("realmap-ready"));
+      window.dispatchEvent(new Event("realmap-style"));
     });
+    map.on("load", () => window.dispatchEvent(new Event("realmap-ready")));
+    showThemeButton();
   }
 
-  // dark streets, real buildings raised in 3D in warm brick tones, and a glowing route line
-  function windowPattern() {
+  // Real buildings raised in 3D with windows, and a glowing route line. Night: dark streets, warm brick and
+  // lit windows. Day: the light map, pale stone buildings with sky-blue glass.
+  const LOOK = {
+    night: { wall: "#5a3329", windows: ["#ffcf73", "#1d2230"], lit: 0.6,
+      heights: ["#3d2824", "#4c302a", "#5c3a31", "#6e4a3c"],
+      light: { color: "#ffd9a8", intensity: 0.38 }, glow: ["#ffb020", 0.55], core: "#ffd27a" },
+    day: { wall: "#e9e2d6", windows: ["#c4dcee", "#a9c6dd"], lit: 0.5,
+      heights: ["#d9d2c5", "#e2dccf", "#eae5da", "#f3efe7"],
+      light: { color: "#ffffff", intensity: 0.45 }, glow: ["#ff9a1f", 0.35], core: "#e8650a" },
+  };
+  function windowPattern(look) {
     const c = document.createElement("canvas"); c.width = c.height = 32;
     const g = c.getContext("2d");
-    g.fillStyle = "#5a3329"; g.fillRect(0, 0, 32, 32);               // brick
+    g.fillStyle = look.wall; g.fillRect(0, 0, 32, 32);
     let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     for (let y = 3; y < 32; y += 10) for (let x = 3; x < 32; x += 10) {
-      g.fillStyle = rnd() < 0.6 ? "#ffcf73" : "#1d2230";               // lit or dark window
+      g.fillStyle = rnd() < look.lit ? look.windows[0] : look.windows[1];
       g.fillRect(x, y, 5, 6);
     }
     return g.getImageData(0, 0, 32, 32);
   }
 
-  function nightStyle() {
+  function decorate() {
+    const look = LOOK[theme];
     const firstSymbol = map.getStyle().layers.find((l) => l.type === "symbol")?.id;
-    if (!map.hasImage("lala-windows")) map.addImage("lala-windows", windowPattern(), { pixelRatio: 2 });  // finer windows
-    if (map.getLayer("building")) map.setLayoutProperty("building", "visibility", "none");
+    if (map.hasImage("lala-windows")) map.removeImage("lala-windows");
+    map.addImage("lala-windows", windowPattern(look), { pixelRatio: 2 });  // finer windows
+    for (const id of ["building", "building-3d"]) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none");
+    const [h0, h1, h2, h3] = look.heights;
     map.addLayer({
       id: "lala-buildings", type: "fill-extrusion", source: "openmaptiles", "source-layer": "building", minzoom: 13,
       filter: ["!=", ["get", "hide_3d"], true],
       paint: {
-        "fill-extrusion-color": ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], 8],
-          0, "#3d2824", 15, "#4c302a", 40, "#5c3a31", 120, "#6e4a3c"],
+        "fill-extrusion-color": ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], 8], 0, h0, 15, h1, 40, h2, 120, h3],
         "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 13, 0, 14.5, ["coalesce", ["get", "render_height"], 8]],
         "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
         "fill-extrusion-opacity": 0.95, "fill-extrusion-vertical-gradient": true,
         "fill-extrusion-pattern": "lala-windows",
       },
     }, firstSymbol);
-    map.setLight({ anchor: "viewport", color: "#ffd9a8", intensity: 0.38, position: [1.3, 200, 35] });
-    map.addSource("lala-route", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    map.setLight({ anchor: "viewport", ...look.light, position: [1.3, 200, 35] });
+    map.addSource("lala-route", { type: "geojson", data: routeFeatures() });
     map.addLayer({ id: "lala-route-glow", type: "line", source: "lala-route", layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": "#ffb020", "line-width": 16, "line-blur": 10, "line-opacity": 0.55 } });
+      paint: { "line-color": look.glow[0], "line-width": 16, "line-blur": 10, "line-opacity": look.glow[1] } });
     map.addLayer({ id: "lala-route-core", type: "line", source: "lala-route", layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": "#ffd27a", "line-width": 4, "line-dasharray": [2, 1.5] } });
+      paint: { "line-color": look.core, "line-width": 4, "line-dasharray": routePending ? [2, 1.5] : [1, 0] } });
   }
+  const routeFeatures = () => ({ type: "FeatureCollection",
+    features: routeData ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: routeData } }] : [] });
 
   const el = (cls, html) => { const d = document.createElement("div"); d.className = cls; d.innerHTML = html; return d; };
   const PIN = (kind = "") => {
@@ -114,6 +175,7 @@
     youMarker.setLngLat(ll);
     placeLala([g.lon + 0.00012, g.lat + 0.00008]);  // Lala stands right next to you
     if (fly) map.flyTo({ center: ll, zoom: 16.6, pitch: 58, bearing: -24, speed: 1.6 });
+    applyTheme();   // the sun is up or down where you actually are
     showWhere();
   }
   function showWhere() {
@@ -235,15 +297,27 @@
       placeMarkers.push(new maplibregl.Marker({ element: pin }).setLngLat([p.lon, p.lat]).setPopup(popup).addTo(map));
       pts.push([p.lon, p.lat]);
     });
-    if (pts.length > 1) map.fitBounds(bounds(pts), { padding: 70, maxZoom: 16.8, pitch: 52 });
+    if (pts.length > 1) fit3d(pts, 16.8);
   }
 
   function setRoute(coords, pending) {
+    routeData = coords; routePending = !!pending;
     whenReady(() => {
-      map.getSource("lala-route").setData({ type: "FeatureCollection",
-        features: coords ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } }] : [] });
-      map.setPaintProperty("lala-route-core", "line-dasharray", pending ? [2, 1.5] : [1, 0]);
+      map.getSource("lala-route").setData(routeFeatures());
+      map.setPaintProperty("lala-route-core", "line-dasharray", routePending ? [2, 1.5] : [1, 0]);
     });
+  }
+
+  // Frame some points but stay in 3D: tilted, and turned to look along the trip (start at the bottom,
+  // destination at the top), instead of a flat top-down view.
+  const compass = (a, b) => (Math.atan2((b[0] - a[0]) * Math.cos(a[1] * Math.PI / 180), b[1] - a[1]) * 180) / Math.PI;
+  function fit3d(points, maxZoom = 17, along = false) {
+    const bearing = along && points.length > 1 ? compass(points[0], points[points.length - 1]) : map.getBearing();
+    const pitch = 55;
+    const cam = map.cameraForBounds(bounds(points), { padding: { top: 90, bottom: 60, left: 70, right: 70 }, bearing, maxZoom });
+    if (!cam) return;
+    // a tilted camera sees further than a flat one, so ease off the zoom a little to keep it all in view
+    map.easeTo({ center: cam.center, zoom: Math.min(maxZoom, cam.zoom - 0.35), bearing, pitch, duration: 1400 });
   }
 
   function drawRoute(prop, fit = true) {
@@ -254,25 +328,46 @@
     destMarker?.remove();
     const flag = el("map-pin", `<span class="place-pin best">🏁</span><b class="pin-price">${esc(prop.dest_name)}</b>`);
     destMarker = new maplibregl.Marker({ element: flag }).setLngLat([prop.lon, prop.lat]).addTo(map);
-    if (fit) map.fitBounds(bounds(coords), { padding: 80, maxZoom: 17, pitch: 55 });
+    if (fit) whenReady(() => fit3d(coords, 17, true));
   }
 
   function clearRoute() { setRoute(null); destMarker?.remove(); destMarker = null; }
 
   function animate(prop) {
-    // Lala drives (or walks) the route on the map: about 8-14 seconds, whatever the distance
+    // Lala drives (or walks) the route on the map: about 8-14 seconds, whatever the distance. The camera rides
+    // along behind him in 3D (tilted, turning with the road) until you grab the map yourself.
     return new Promise((resolve) => {
       const path = prop.path.map(([lat, lon]) => [lon, lat]);
       const total = Math.min(14000, 6000 + path.length * 25);
       const t0 = performance.now();
+      let follow = true, camBearing = map.getBearing();
+      const letGo = (e) => { if (e.originalEvent) follow = false; };
+      map.on("dragstart", letGo); map.on("rotatestart", letGo); map.on("pitchstart", letGo); map.on("wheel", letGo);
+      const zoom = prop.mode === "drive" ? 16.9 : 17.6;
+      map.easeTo({ center: path[0], zoom, pitch: 62, bearing: compass(path[0], path[Math.min(path.length - 1, 3)]), duration: 900 });
       const step = (now) => {
         const k = Math.min(1, (now - t0) / total);
         const f = k * (path.length - 1), i = Math.min(path.length - 2, Math.floor(f)), t = f - i;
         const a = path[i], b = path[i + 1] || a;
         const here = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
         placeLala(here, prop.mode, Math.atan2(-(b[1] - a[1]), (b[0] - a[0]) * Math.cos(a[1] * Math.PI / 180)));
+        if (follow && now - t0 > 900) {
+          // look a little way ahead so the camera turns smoothly instead of snapping at every corner
+          const ahead = path[Math.min(path.length - 1, i + 4)];
+          if (ahead[0] !== here[0] || ahead[1] !== here[1]) {
+            let d = compass(here, ahead) - camBearing;
+            d = ((d + 540) % 360) - 180;
+            camBearing += d * 0.04;
+          }
+          map.jumpTo({ center: here, bearing: camBearing, pitch: 62, zoom });
+        }
         if (k < 1) requestAnimationFrame(step);
-        else { placeLala(here, "walk", 0); resolve(); }
+        else {
+          placeLala(here, "walk", 0);
+          map.off("dragstart", letGo); map.off("rotatestart", letGo); map.off("pitchstart", letGo); map.off("wheel", letGo);
+          if (follow) map.easeTo({ center: here, zoom: 17.2, pitch: 58, bearing: camBearing - 30, duration: 1600 });  // swing round at the door
+          resolve();
+        }
       };
       requestAnimationFrame(step);
     });

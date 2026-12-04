@@ -559,3 +559,7 @@ body.has-avatar3d .speech { bottom: auto; top: 6px; }
 .msg.agent .repeat { margin-left: auto; padding: 0 6px; font-size: 13px; line-height: 20px; background: transparent;
   border: 1px solid transparent; border-radius: 8px; opacity: .55; }
 .msg.agent .repeat:hover { opacity: 1; border-color: var(--panel-edge); }
+
+/* real map: day / night colours button */
+.theme-btn { display: none; padding: 3px 10px; font-size: 12px; }
+body[data-world="real"] .theme-btn { display: inline-block; }

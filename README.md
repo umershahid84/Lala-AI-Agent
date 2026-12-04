@@ -125,9 +125,11 @@ Set `LALA_LOCAL_MODEL=lala`, and the free brain is now your own trained Lala.
 
 ## 🌍 Real maps (OpenStreetMap)
 
-The big map shows **your real neighbourhood at night in 3D**: a tilted dark map ([MapLibre](https://maplibre.org)
-with free [OpenFreeMap](https://openfreemap.org) data) where real buildings are raised in 3D with glowing windows,
-street lights glow along the roads, and blocky people and cars move along your real streets around a 3D Lala.
+The big map shows **your real neighbourhood in 3D**: a tilted map ([MapLibre](https://maplibre.org)
+with free [OpenFreeMap](https://openfreemap.org) data) where real buildings are raised in 3D and blocky people and
+cars move along your real streets around a 3D Lala. It's **light in the daytime and dark at night**: it works
+out whether the sun is up where you are, and switches by itself at sunrise and sunset. At night the windows glow
+and street lights shine along the roads. The **🌓 Auto** button above the map cycles Auto → ☀️ Day → 🌙 Night.
 The people and cars are decoration that follows real roads, not real people. Drag to pan, right-drag (or two
 fingers) to tilt and turn, scroll to zoom. Switch to **🎮 Lalaville** any time for the game town.
 
@@ -136,8 +138,9 @@ fingers) to tilt and turn, scroll to zoom. Switch to **🎮 Lalaville** any time
   Site settings → Location → Allow, then reload. You can also just type an address or city.
 - **Real places:** "find a pharmacy near me", "where's the closest gas station?" → real stores as pins, with
   distance and opening hours.
-- **Real directions:** Lala proposes the route (drive or walk) with turn-by-turn steps. **Let's go** shows
-  him taking the route on the map; **🗺️ Open in Google Maps** opens it on your phone or PC for real navigation.
+- **Real directions:** Lala proposes the route (drive or walk) with turn-by-turn steps. Directions stay in 3D: the
+  route is shown tilted and turned so you look along it, and **Let's go** shows him taking the route with the
+  camera riding along behind him (grab the map to look around yourself); **🗺️ Open in Google Maps** opens it on your phone or PC for real navigation.
 - **"Cheapest milk deal near me":** Lala searches the grocery stores near you and real shop prices people
   have reported to [Open Prices](https://prices.openfoodfacts.org) (free, crowd-sourced). Coverage is thin
   in many places, especially the US. When there's no price data he says so, never invents one, and suggests

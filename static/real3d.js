@@ -19,7 +19,7 @@ function start() {
   let origin = null, scale = 1;            // the layer's local origin (metres east / south of it)
   let lines = { walk: [], drive: [] };
   const agents = [];
-  let lala = null, lalaCar = null;
+  let lala = null, lalaCar = null, lampData = { type: "FeatureCollection", features: [] };
   const r = rng("real-life");
   const pick = (a) => a[Math.floor(r() * a.length)];
 
@@ -71,7 +71,8 @@ function start() {
         lamps.push({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [m.lng, m.lat] } });
       }
     }
-    map.getSource("lala-lamps")?.setData({ type: "FeatureCollection", features: lamps.slice(0, 1500) });
+    lampData = { type: "FeatureCollection", features: lamps.slice(0, 1500) };
+    map.getSource("lala-lamps")?.setData(lampData);
   }
 
   function respawn(a, anywhere) {
@@ -94,12 +95,16 @@ function start() {
   const layer = {
     id: "lala-3d-life", type: "custom", renderingMode: "3d",
     onAdd(m, gl) {
-      this.camera = new THREE.Camera();
-      this.scene = new THREE.Scene();
-      this.scene.add(new THREE.HemisphereLight(0xc8d4ff, 0x30201a, 1.6));
-      const sun = new THREE.DirectionalLight(0xffe2b8, 1.4); sun.position.set(-60, 120, 40); this.scene.add(sun);
+      // the map's style changes between day and night, which removes and re-adds this layer:
+      // only the renderer is made again, the people and cars carry on where they were
       this.renderer = new THREE.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true });
       this.renderer.autoClear = false;
+      if (this.scene) { this.setTheme(); return; }
+      this.camera = new THREE.Camera();
+      this.scene = new THREE.Scene();
+      this.hemi = new THREE.HemisphereLight(0xc8d4ff, 0x30201a, 1.6); this.scene.add(this.hemi);
+      this.sun = new THREE.DirectionalLight(0xffe2b8, 1.4); this.sun.position.set(-60, 120, 40); this.scene.add(this.sun);
+      this.setTheme();
       for (let i = 0; i < WALKERS + CARS; i++) {
         const kind = i < WALKERS ? "walk" : "drive";
         const obj = kind === "walk"
@@ -118,6 +123,12 @@ function start() {
       lala.visible = lalaCar.visible = false;
       this.scene.add(lala, lalaCar);
       this.last = performance.now();
+    },
+    setTheme() {
+      const day = api.theme?.() === "day";
+      this.hemi.color.set(day ? 0xffffff : 0xc8d4ff); this.hemi.groundColor.set(day ? 0x8a8070 : 0x30201a);
+      this.hemi.intensity = day ? 2.2 : 1.6;
+      this.sun.color.set(day ? 0xfff4e0 : 0xffe2b8); this.sun.intensity = day ? 2.0 : 1.4;
     },
     render(gl, matrix) {
       if (!origin) return;
@@ -157,12 +168,21 @@ function start() {
     },
   };
 
-  // street-light glow, under the buildings
-  map.addSource("lala-lamps", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-  map.addLayer({ id: "lala-lamp-glow", type: "circle", source: "lala-lamps", minzoom: 14,
-    paint: { "circle-color": "#ffc66e", "circle-blur": 1, "circle-opacity": 0.24,
-      "circle-radius": ["interpolate", ["exponential", 2], ["zoom"], 14, 2, 17, 15, 19, 55] } }, "lala-buildings");
-  map.addLayer(layer);
+  // street-light glow under the buildings (night only), then the 3D layer. Added again after every
+  // day/night style switch, since a new style starts without them.
+  function addLayers() {
+    if (map.getLayer(layer.id)) return;
+    const night = api.theme?.() !== "day";
+    map.addSource("lala-lamps", { type: "geojson", data: lampData });
+    map.addLayer({ id: "lala-lamp-glow", type: "circle", source: "lala-lamps", minzoom: 14,
+      layout: { visibility: night ? "visible" : "none" },
+      paint: { "circle-color": "#ffc66e", "circle-blur": 1, "circle-opacity": 0.24,
+        "circle-radius": ["interpolate", ["exponential", 2], ["zoom"], 14, 2, 17, 15, 19, 55] } },
+      map.getLayer("lala-buildings") ? "lala-buildings" : undefined);
+    map.addLayer(layer);
+  }
+  addLayers();
+  window.addEventListener("realmap-style", addLayers);
   // keep things moving (~30 fps is plenty) only while the real map is on screen
   setInterval(() => { if (document.getElementById("real-map")?.offsetParent) map.triggerRepaint(); }, 33);
   let lastSample = null;
