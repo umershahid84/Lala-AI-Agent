@@ -53,6 +53,9 @@ pointer, his eyebrows and cheeks move, and his mouth changes shape and moves whe
   then confirm. Each person gets their own name and their own memory; the trading account is shared.
   Change your name any time by telling Lala ("call me Captain from now on"), or use **switch** under his avatar.
   On the switch screen, **🗑** next to a person removes them (after you confirm), with everything Lala learned about them.
+- **18+ check:** each person is asked once, *"Are you 18 or older?"*. Only people who confirm get frank adult
+  conversation (relationships, sex and sexual health, in a practical, sex-educator way). Under 18, or not
+  answered, Lala keeps things age-appropriate. To change the answer, remove and re-add the profile.
 - **⏹ Stop:** while Lala is answering, talking or listening, a red **⏹ Stop** button appears next to Launch
   (or press **Esc**, or say **"stop"** / **"end conversation"**). It stops his answer (the model stops
   working too), his voice, and hands-free listening at once. Then just ask the next thing.

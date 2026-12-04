@@ -73,7 +73,7 @@ def touch(pid: str) -> None:
 def list_profiles() -> list[dict]:
     with _lock:
         data = _load()
-    people = [{"player_id": pid, "name": p["name"], "last_seen": p.get("last_seen", "")}
+    people = [{"player_id": pid, "name": p["name"], "last_seen": p.get("last_seen", ""), "adult": p.get("adult")}
               for pid, p in data.items() if p.get("name")]
     return sorted(people, key=lambda p: p["last_seen"], reverse=True)
 
@@ -96,4 +96,18 @@ def delete(pid: str) -> None:
     with _lock:
         data = _load()
         if data.pop(pid, None) is not None:
+            _save(data)
+
+
+def get_adult(pid: str) -> bool | None:
+    """True if the person confirmed they're 18 or older, False if they said they're under 18, None if not asked."""
+    with _lock:
+        return _load().get(pid, {}).get("adult")
+
+
+def set_adult(pid: str, adult: bool) -> None:
+    with _lock:
+        data = _load()
+        if pid in data:
+            data[pid]["adult"] = bool(adult)
             _save(data)

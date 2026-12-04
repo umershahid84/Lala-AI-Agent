@@ -243,7 +243,7 @@
       b.className = "person";
       b.innerHTML = `<span>🙂</span><b></b>`;
       b.querySelector("b").textContent = `I'm ${p.name}`;
-      b.onclick = () => choose(p.player_id, p.name);
+      b.onclick = () => choose(p.player_id, p.name, false, p.adult);
       const del = document.createElement("button");
       del.className = "person-del";
       del.type = "button";
@@ -313,8 +313,34 @@
     } catch (err) { $("hello-text").textContent = "⚠️ " + err.message; }
   });
 
-  async function choose(pid, name, isNew = false) {
+  // "Are you 18 or older?" asked once per person; only a yes unlocks adult topics
+  function askAge(name) {
+    return new Promise((resolve) => {
+      $("hello-people").innerHTML = "";
+      $("hello-name").classList.add("hidden");
+      $("hello-start").classList.add("hidden");
+      $("hello-title").textContent = `One quick question, ${name}`;
+      $("hello-text").textContent = "Are you 18 or older?";
+      const row = document.createElement("div");
+      row.className = "age-row";
+      row.innerHTML = `<button type="button" class="age-yes">✅ Yes, I'm 18+</button>
+        <button type="button" class="age-no ghost">No, I'm under 18</button>
+        <small>Adult topics are only for people who are 18 or older. To change your answer later, remove and re-add your profile under "switch".</small>`;
+      row.querySelector(".age-yes").onclick = () => resolve(true);
+      row.querySelector(".age-no").onclick = () => resolve(false);
+      $("hello-people").append(row);
+      speak(`One quick question, ${name}. Are you eighteen or older?`);
+    });
+  }
+
+  async function choose(pid, name, isNew = false, adult = null) {
     store.set("lala_talk", $("hello-talk").checked ? "1" : "0");
+    if (adult !== true && adult !== false) {
+      const answer = await askAge(name);
+      await fetch(`/api/profile/${pid}/age`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ adult: answer }) }).catch(() => {});
+      stopSpeaking();
+    }
     $("hello").classList.add("hidden");
     stopListening();
     await window.switchPlayer(pid);

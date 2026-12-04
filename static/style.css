@@ -547,3 +547,9 @@ body.has-avatar3d #avatar, body.has-avatar3d #hat { display: none; }
 body.has-avatar3d .avatar-wrap { padding-top: 0; }
 body.has-avatar3d .speech { bottom: auto; top: 6px; }
 @media (max-width: 1000px) { body.has-avatar3d .avatar3d { height: 220px; } }
+
+/* ---------- 18+ question ---------- */
+.age-row { display: flex; flex-direction: column; gap: 10px; }
+.age-row .age-yes { padding: 14px; font-size: 17px; font-weight: 900; border: none; background: linear-gradient(135deg, #3ddc97, #2bb3ff); color: #08131f; }
+.age-row .age-no { padding: 12px; font-size: 15px; }
+.age-row small { color: var(--muted); font-size: 12px; }

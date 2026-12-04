@@ -372,6 +372,19 @@ def delete_profile(player_id: str) -> dict:
     return {"profiles": profiles.list_profiles()}
 
 
+class AgeAnswer(BaseModel):
+    adult: bool
+
+
+@app.post("/api/profile/{player_id}/age")
+def set_age(player_id: str, req: AgeAnswer) -> dict:
+    """The 18+ question: only people who confirm they're 18 or older get frank adult conversation."""
+    if not profiles.valid_pid(player_id) or not profiles.get_name(player_id):
+        raise HTTPException(404, "no such person")
+    profiles.set_adult(player_id, req.adult)
+    return {"adult": req.adult}
+
+
 @app.post("/api/profile/{player_id}/seen")
 def seen(player_id: str) -> dict:
     if profiles.valid_pid(player_id):
