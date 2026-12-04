@@ -1,0 +1,136 @@
+"""Lala makes pictures: "draw me a cat astronaut", "make a birthday card for Mum".
+
+Where the picture is made (LALA_IMAGE_BACKEND, default "auto"):
+    local   your own Stable Diffusion running on this PC: Stable Diffusion WebUI Forge, AUTOMATIC1111 or
+            SD.Next started with the --api flag (LALA_SD_URL, default http://127.0.0.1:7860). Free, private,
+            needs a graphics card.
+    online  Pollinations (https://pollinations.ai): free, no account or key. The picture description is
+            sent to their servers.
+    auto    local when it's running, otherwise online (set LALA_IMAGE_ONLINE=0 to never go online)
+    off     no pictures
+
+Pictures are saved in data/images/ and shown in the chat with a download link.
+"""
+
+from __future__ import annotations
+
+import base64
+import os
+import random
+import re
+import time
+import uuid
+from typing import Any
+from urllib.parse import quote
+
+import httpx
+from anthropic import beta_tool
+
+from market import DATA_DIR
+
+IMAGES_DIR = DATA_DIR / "images"
+BACKEND = os.environ.get("LALA_IMAGE_BACKEND", "auto").strip().lower()
+SD_URL = os.environ.get("LALA_SD_URL", "http://127.0.0.1:7860").rstrip("/")
+ONLINE_OK = os.environ.get("LALA_IMAGE_ONLINE", "1") != "0"
+SIZES = {"square": (1024, 1024), "wide": (1344, 768), "tall": (768, 1344)}
+NAME_RE = re.compile(r"^[a-f0-9]{32}\.(png|jpg)$")
+NEGATIVE = "blurry, low quality, deformed, extra fingers, watermark, text artifacts, nsfw, nude"
+
+_sd_seen = (0.0, False)
+
+
+class ImageError(Exception):
+    pass
+
+
+def local_running() -> bool:
+    global _sd_seen
+    if time.time() - _sd_seen[0] < 30:
+        return _sd_seen[1]
+    try:
+        ok = httpx.get(f"{SD_URL}/sdapi/v1/options", timeout=1.5).status_code == 200
+    except httpx.HTTPError:
+        ok = False
+    _sd_seen = (time.time(), ok)
+    return ok
+
+
+def backend() -> str:
+    if BACKEND in ("local", "online", "off"):
+        return BACKEND
+    if local_running():
+        return "local"
+    return "online" if ONLINE_OK else "off"
+
+
+def _local(prompt: str, w: int, h: int) -> bytes:
+    # SDXL-sized pictures are slow on small cards; SD 1.5 models also do best near 512-768
+    scale = 768 / max(w, h) if os.environ.get("LALA_SD_SMALL") == "1" else 1
+    body = {"prompt": prompt, "negative_prompt": NEGATIVE, "steps": int(os.environ.get("LALA_SD_STEPS", "25")),
+            "width": int(w * scale) // 64 * 64, "height": int(h * scale) // 64 * 64, "cfg_scale": 6}
+    try:
+        r = httpx.post(f"{SD_URL}/sdapi/v1/txt2img", json=body, timeout=httpx.Timeout(600, connect=3))
+        r.raise_for_status()
+        return base64.b64decode(r.json()["images"][0].split(",", 1)[-1])
+    except (httpx.HTTPError, KeyError, IndexError, ValueError) as err:
+        raise ImageError(f"Your Stable Diffusion at {SD_URL} didn't make the picture ({err}).") from None
+
+
+def _online(prompt: str, w: int, h: int) -> bytes:
+    url = (f"https://image.pollinations.ai/prompt/{quote(prompt[:900])}"
+           f"?width={w}&height={h}&nologo=true&safe=true&seed={random.randint(1, 10**9)}")
+    try:
+        r = httpx.get(url, timeout=httpx.Timeout(180, connect=10), follow_redirects=True)
+    except httpx.HTTPError as err:
+        raise ImageError(f"The free online picture service didn't answer ({type(err).__name__}). Try again in a minute.") from None
+    if r.status_code != 200 or not r.headers.get("content-type", "").startswith("image/"):
+        raise ImageError(f"The free online picture service said no (error {r.status_code}). Try again or change the description.")
+    return r.content
+
+
+def create(prompt: str, size: str = "square") -> dict[str, Any]:
+    prompt = " ".join(prompt.split())
+    if not prompt:
+        raise ImageError("Describe the picture first.")
+    w, h = SIZES.get(size, SIZES["square"])
+    where = backend()
+    if where == "off":
+        raise ImageError("Picture making is switched off (LALA_IMAGE_BACKEND=off, or LALA_IMAGE_ONLINE=0 with no "
+                         "local Stable Diffusion running).")
+    data = _local(prompt, w, h) if where == "local" else _online(prompt, w, h)
+    ext = "png" if data[:4] == b"\x89PNG" else "jpg"
+    IMAGES_DIR.mkdir(parents=True, exist_ok=True)
+    name = f"{uuid.uuid4().hex}.{ext}"
+    (IMAGES_DIR / name).write_bytes(data)
+    return {"url": f"/api/images/{name}", "name": name, "backend": where, "prompt": prompt, "size": size}
+
+
+def make_image_tools(emit) -> list[Any]:
+    @beta_tool
+    def create_image(description: str, shape: str = "square") -> str:
+        """Make a picture (illustration, photo-style image, poster, card, logo idea, wallpaper...) and show it
+        to the user in the chat. Use it whenever they ask you to draw, create, generate or design an image.
+        Write a rich English description: subject, setting, style (e.g. "watercolour", "3D render",
+        "photo"), colours, mood, lighting. Never make sexual or nude images, pictures of real private
+        people, or anything meant to fool people into thinking it's real (fake news, fake documents).
+        Pictures can't reliably contain exact text.
+
+        Args:
+            description: The full picture description in English.
+            shape: "square", "wide" (landscape / wallpaper) or "tall" (portrait / phone wallpaper).
+        """
+        try:
+            img = create(description, shape if shape in SIZES else "square")
+        except ImageError as err:
+            return f"Error: {err}"
+        emit({"type": "image", **img})
+        how = "on the user's own computer" if img["backend"] == "local" else "with the free online service"
+        return (f"The picture was made {how} and is now shown in the chat (with a download link). Tell the user "
+                "it's ready in a sentence; don't describe it at length or paste a link.")
+
+    return [create_image]
+
+
+def status() -> dict[str, Any]:
+    b = backend()
+    return {"backend": b, "local_url": SD_URL, "local_running": local_running(), "online_allowed": ONLINE_OK}

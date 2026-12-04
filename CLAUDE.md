@@ -5,10 +5,10 @@ This is the permanent home of the project (moved from the `ai-agent/` folder of 
 - **Always commit and push to `main`.** No feature branches, no pull requests, unless the owner asks.
 - Run locally: `pip install -r requirements.txt`, set `ANTHROPIC_API_KEY` (optional when using the local Ollama brain), then `python app.py` and open http://localhost:8000.
 - Code map: `agent.py` (Lala, tools, agent loop for both brains), `local_brain.py` (free local model via Ollama),
-  `memory.py` (long-term memory per person, feedback, training log), `profiles.py` (users and their names), `export_training.py` (fine-tuning dataset),
+  `memory.py` (long-term memory per person, feedback, training log), `knowledge.py` (Lala's library: your files in `data/knowledge/`, indexed and searched), `images.py` (picture making: local Stable Diffusion or Pollinations), `profiles.py` (users and their names), `export_training.py` (fine-tuning dataset),
   `realworld.py` (real map: OpenStreetMap places, OSRM routes, Open Prices), `city.py` (Lalaville game town), `trading.py` (paper account), `market.py` (Robinhood MCP read-only / simulated market),
-  `app.py` (FastAPI server + scheduler), `static/` (UI; `city.js` simulates the town (and draws the 2D fallback), `city3d.js` draws it in 3D with three.js, `voice.js` the greeting/names/speech, `real.js` the real map (MapLibre), `real3d.js` the 3D people/cars/Lala on it, `models3d.js` the shared low-poly models, `avatar3d.js` the animated 3D Lala in the left panel: `window.lalaAvatar`).
+  `app.py` (FastAPI server + scheduler), `static/` (UI; `city.js` simulates the town (and draws the 2D fallback), `city3d.js` draws it in 3D with three.js, `voice.js` the greeting/names/speech, `real.js` the real map (MapLibre), `real3d.js` the 3D people/cars/Lala on it, `models3d.js` the shared low-poly models, `avatar3d.js` the animated 3D Lala in the left panel: `window.lalaAvatar`, `library.js` the 📚 library panel / 📎 uploads).
 - Never invent prices: real prices only come from Open Prices or web search; otherwise say it's general knowledge.
 - The app is called **Agent Lala** (never "AgentPlay"). Lala is a guy: always he/him in UI text, docs and prompts.
 - Trading is paper-only: `market.py` must never call Robinhood order tools (see `ALLOWED_TOOLS`).
-- `data/` holds the local ledger, OAuth tokens, Lala's memory and the training log; it is git-ignored, never commit it.
+- `data/` holds the local ledger, OAuth tokens, Lala's memory, the training log, the user's library files (`knowledge/`) and generated pictures (`images/`); it is git-ignored, never commit it.

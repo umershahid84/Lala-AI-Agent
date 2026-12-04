@@ -15,12 +15,14 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Iterator
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+import images
+import knowledge
 import local_brain
 import profiles
 from agent import PERSONALITIES, AgentState, run_mission
@@ -101,6 +103,7 @@ async def lifespan(_: FastAPI):
     account.ensure_month()
     threading.Thread(target=scheduler, daemon=True, name="lala-scheduler").start()
     threading.Thread(target=local_brain.warm_up, daemon=True, name="ollama-warm-up").start()
+    threading.Thread(target=knowledge.watch, daemon=True, name="lala-library").start()
     log.info("Market data source: %s", market.name)
     yield
 
@@ -304,6 +307,42 @@ def brains() -> dict:
 
     has_key = bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
     return {"claude": {"model": "claude-opus-5-5", "configured": has_key}, "local": local_brain.status()}
+
+
+# ---------------------------------------------------------------------------
+# Lala's library (your own files) and the pictures he makes
+@app.get("/api/knowledge")
+def knowledge_status() -> dict:
+    return {**knowledge.status(), "images": images.status()}
+
+
+@app.post("/api/knowledge/upload")
+async def knowledge_upload(request: Request, name: str) -> dict:
+    """The file's raw bytes as the request body, its name in ?name= (no multipart library needed)."""
+    data = await request.body()
+    if not data:
+        raise HTTPException(400, "That file is empty.")
+    try:
+        saved = await run_in_threadpool(knowledge.add_file, name, data)
+    except ValueError as err:
+        raise HTTPException(400, str(err)) from None
+    return {"saved": saved, **knowledge.status()}
+
+
+@app.delete("/api/knowledge/{name:path}")
+def knowledge_delete(name: str) -> dict:
+    try:
+        knowledge.remove_file(name)
+    except KeyError:
+        raise HTTPException(404, "No such file in the library.") from None
+    return knowledge.status()
+
+
+@app.get("/api/images/{name}")
+def image_file(name: str) -> FileResponse:
+    if not images.NAME_RE.match(name) or not (images.IMAGES_DIR / name).is_file():
+        raise HTTPException(404, "no such picture")
+    return FileResponse(images.IMAGES_DIR / name)
 
 
 def _pid(player_id: str) -> str:

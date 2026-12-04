@@ -84,6 +84,17 @@
       <h3>🏅 Badges</h3>
       <div id="badges" class="badges"><p class="empty">Impress your buddy to earn badges!</p></div>
       <div class="buddy-side">
+        <h3>📚 Lala's library <small id="lib-count" class="mem-score"></small></h3>
+        <p class="muted mem-help">Files Lala learns from: he reads them and answers from them. Drop files here
+          or anywhere on the page, or use 📎. Shared by everyone on this computer.</p>
+        <div id="lib-drop" class="lib-drop">
+          <button id="lib-add" class="ghost" type="button">＋ Add files</button>
+          <span class="muted">PDF, Word, Excel, PowerPoint, text, CSV…</span>
+        </div>
+        <input id="lib-input" type="file" multiple hidden
+          accept=".txt,.md,.markdown,.csv,.tsv,.json,.jsonl,.log,.html,.htm,.xml,.rst,.yaml,.yml,.docx,.pptx,.xlsx,.pdf">
+        <div id="library" class="library"><p class="empty">No files yet.</p></div>
+        <p id="lib-tip" class="muted lib-tip hidden"></p>
         <h3>🗺️ Quest log</h3>
         <ol id="plan" class="plan"><li class="empty">No active quest.</li></ol>
         <h3>📒 Notepad</h3>
@@ -210,6 +221,7 @@
           <div id="chips" class="chips"></div>
           <form id="composer" class="composer">
             <textarea id="input" rows="1" placeholder="Ask Lala anything…" autocomplete="off"></textarea>
+            <button id="attach" class="mic" type="button" title="Give Lala files to learn from (adds them to his library)">📎</button>
             <button id="mic" class="mic" type="button" title="Talk to Lala">🎤</button>
             <button id="stop" class="stop hidden" type="button" title="Stop (Esc)">⏹ Stop</button>
             <button id="send" type="submit">Send 🚀</button>
@@ -245,6 +257,7 @@
   <script src="/static/city.js"></script>
   <script src="/static/real.js"></script>
   <script src="/static/voice.js"></script>
+  <script src="/static/library.js"></script>
   <script type="importmap">
     { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
                    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
@@ -252,5 +265,6 @@
   <script type="module" src="/static/city3d.js"></script>
   <script type="module" src="/static/real3d.js"></script>
   <script type="module" src="/static/avatar3d.js"></script>
+  <div id="drop-overlay" class="drop-overlay hidden"><div>📚 Drop to add to Lala's library</div></div>
 </body>
 </html>

@@ -563,3 +563,32 @@ body.has-avatar3d .speech { bottom: auto; top: 6px; }
 /* real map: day / night colours button */
 .theme-btn { display: none; padding: 3px 10px; font-size: 12px; }
 body[data-world="real"] .theme-btn { display: inline-block; }
+
+/* Lala's library (left panel) */
+.lib-drop { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 11px; margin-bottom: 6px; }
+.lib-drop button { padding: 3px 10px; font-size: 12px; }
+.library { display: flex; flex-direction: column; gap: 4px; margin-bottom: 4px; }
+.lib-file { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 8px; background: rgba(255,255,255,.04);
+  border: 1px solid var(--panel-edge); font-size: 12px; }
+.lib-icon { font-size: 16px; }
+.lib-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.lib-main b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.lib-main span { font-size: 11px; }
+.lib-bad { color: #ff8a80; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lib-busy { color: #ffc542; }
+.lib-del { padding: 0 6px; font-size: 11px; line-height: 18px; }
+.lib-tip { font-size: 11px; margin: 2px 0 10px; }
+.lib-tip code { font-size: 10.5px; }
+.drop-overlay { position: fixed; inset: 0; z-index: 9999; background: rgba(12, 10, 30, .72); display: grid; place-items: center;
+  pointer-events: none; }
+.drop-overlay div { border: 3px dashed #ffc542; border-radius: 22px; padding: 40px 60px; font-size: 24px; font-weight: 700; color: #ffc542; }
+/* pictures Lala makes */
+.msg.image-msg { max-width: min(460px, 92%); }
+.gen-img img { display: block; width: 100%; border-radius: 12px; margin-top: 6px; background: rgba(255,255,255,.05); min-height: 120px; }
+.img-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11.5px; margin-top: 6px; }
+.img-dl { color: var(--accent2, #7af0ff); text-decoration: none; font-weight: 600; }
+/* 📎 + 🎤 side by side without squeezing the text box */
+.chat .composer { gap: 6px; }
+.chat .composer .mic { padding: 0 8px; font-size: 17px; }
+.chat .composer #attach { padding: 0 6px; font-size: 16px; }
+.chat .composer textarea { min-width: 0; padding: 10px 10px; }

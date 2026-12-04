@@ -228,6 +228,8 @@ async function handle(ev, typing) {
     case "say": window.city?.say(ev.text); window.realMap?.say?.(ev.text); window.voice?.speak(ev.text); reactTo(ev.text); await addAgentMsg(ev.text); break;
     case "say_delta": streamDelta(ev.text); break;          // local brain: words appear as they're written
     case "say_end": streamEnd(ev.text); break;
+    case "image": addImage(ev); break;
+    case "library_search": break;  // shown as the tool call
     case "real_places": window.realMap?.places(ev); break;
     case "real_route": feed.append(window.realMap.route(ev.proposal)); break;
     case "real_location": window.realMap?.setLocation(ev); break;
@@ -366,6 +368,25 @@ async function addAgentMsg(text) {
   }
   body.innerHTML = markdown(text);
   scrollDown();
+}
+
+// a picture Lala made: shown in the chat, click to open full size, with a download link
+function addImage(ev) {
+  const d = document.createElement("div");
+  d.className = "msg agent image-msg";
+  d.innerHTML = `<div class="who"><span></span></div>
+    <a class="gen-img" target="_blank" rel="noopener"><img alt=""></a>
+    <div class="img-meta"><span class="muted"></span><a class="img-dl" download>⬇️ Download</a></div>`;
+  d.querySelector(".who span").textContent = `${state.speaker || state.name} made a picture`;
+  const img = d.querySelector("img");
+  img.src = ev.url; img.alt = ev.prompt;
+  img.onload = scrollDown;
+  d.querySelector(".gen-img").href = ev.url;
+  d.querySelector(".img-dl").href = ev.url;
+  d.querySelector(".img-dl").setAttribute("download", `lala-${ev.name}`);
+  d.querySelector(".img-meta .muted").textContent = ev.backend === "local" ? "🖥️ made on your PC" : "🌐 made with Pollinations (free)";
+  d.title = ev.prompt;
+  $("feed").append(d); scrollDown();
 }
 
 function addThought(text) {

@@ -123,6 +123,42 @@ fine-tune an open model such as Qwen3 on it with a LoRA tool like [Unsloth](http
 and load it into Ollama with a Modelfile (`FROM ./lala.gguf`, then `ollama create lala -f Modelfile`).
 Set `LALA_LOCAL_MODEL=lala`, and the free brain is now your own trained Lala.
 
+## 📚 Lala's library: teach him with your own files
+
+Give Lala your documents and he reads them, indexes them and answers from them, citing the file
+("according to lease.docx, you need to give 60 days' notice"). Nothing is retrained and nothing waits:
+a new file counts as soon as it shows ✅ in the panel.
+
+- **Add files** any of these ways: the **📎** button next to the chat box, **＋ Add files** in
+  **📚 Lala's library** (left panel), dragging files anywhere onto the page, or copying them straight into the
+  `data/knowledge/` folder (sub-folders are fine). Lala checks the folder every few seconds, so new, changed
+  and deleted files are picked up automatically, which is handy for a big batch or a folder you keep updating.
+- **File types:** PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), text, Markdown, CSV/TSV, JSON,
+  HTML, XML, YAML. Up to 50 MB each. Scanned PDFs (pictures of pages) have no text to read.
+- **Ask anything:** "what's the notice period in my lease?", "summarize meeting-notes.docx", "how much did
+  I spend on groceries in budget.xlsx?". Lala uses `search_my_files` to find the right passages and
+  `read_my_file` to read or summarize a whole file. It works with Claude and with the free local brain.
+- **Smarter search (optional, free):** run `ollama pull nomic-embed-text`. Lala then also searches by
+  meaning ("vehicle" finds "car insurance"). Without it he uses keyword search, which works fine for most
+  questions. Either way your files never leave your computer. (With the Claude brain, the passages Lala
+  finds are sent to Claude as part of the conversation, like anything else you ask.)
+- The library is shared by everyone using Lala on this computer. Remove a file with ✕.
+
+## 🎨 Lala makes pictures
+
+Ask "draw me a cat astronaut in watercolour" or "make a wide sunset wallpaper" and the picture shows up
+in the chat with a **⬇️ Download** link (pictures are also kept in `data/images/`).
+
+- **Free, online (default):** pictures are made by [Pollinations](https://pollinations.ai). There's no account
+  or key, but your picture description is sent to their service.
+- **Free, private, on your PC:** if you have a graphics card, install
+  [Stable Diffusion WebUI Forge](https://github.com/lllyasviel/stable-diffusion-webui-forge) (or AUTOMATIC1111 /
+  SD.Next), start it with the `--api` flag, and Lala uses it automatically whenever it's running
+  (`LALA_SD_URL`, default `http://127.0.0.1:7860`; `LALA_SD_STEPS`, default 25).
+- `LALA_IMAGE_BACKEND=local|online|auto|off` picks one, and `LALA_IMAGE_ONLINE=0` means never go online.
+- Lala won't make sexual images, pictures of real private people, or fakes meant to fool people.
+  Picture models can't reliably write exact text.
+
 ## 🌍 Real maps (OpenStreetMap)
 
 The big map shows **your real neighbourhood in 3D**: a tilted map ([MapLibre](https://maplibre.org)
@@ -241,6 +277,8 @@ browser ──POST /api/mission──▶ app.py ──▶ agent.run_mission()
 * `profiles.py` — the people who use Lala and what each wants to be called.
 * `memory.py` — long-term memory (facts and feedback lessons per person, shared trading lessons), ratings and the training log.
 * `export_training.py` — turns rated conversations into a fine-tuning dataset.
+* `knowledge.py` — Lala's library: reads your files in `data/knowledge/`, keeps the index up to date, keyword + meaning search, and the `search_my_files` / `read_my_file` / `list_my_files` tools.
+* `images.py` — picture making (`create_image`): local Stable Diffusion or the free Pollinations service.
 * `realworld.py` — real places, routes and shop prices (OpenStreetMap, OSRM, Open Prices) and Lala's real-map tools.
 * `city.py` — Lalaville: places, products, daily prices, route finding, directions, and Lala's town tools.
 * `trading.py` — the paper account (fills, monthly reset, yearly roll-up) and Lala's trading tools

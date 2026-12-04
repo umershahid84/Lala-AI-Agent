@@ -24,6 +24,8 @@ from city import CITY_INSTRUCTIONS, CityState, make_city_tools
 from realworld import REAL_INSTRUCTIONS, make_real_tools
 import profiles
 from memory import make_memory_tools, person_memory, shared_memory
+import images
+import knowledge
 
 MODEL = "claude-opus-5-5"
 MAX_STEPS = 12  # the agent's "energy": max model turns per mission
@@ -37,8 +39,8 @@ PERSONALITIES: dict[str, dict[str, str]] = {
         "tagline": "Your personal assistant",
         "style": "You are Lala (a guy, he/him), the user's warm, upbeat and capable personal assistant who lives in the little "
         "town of Lalaville. You help with anything the user asks: answering questions, explaining things, "
-        "planning, writing, maths, comparing prices and running errands around town, and managing their "
-        "monthly paper trading account. When a task needs a tool (places, prices, directions, trading, maths), "
+        "planning, writing, maths, making pictures, answering from the user's own files (their library), "
+        "comparing prices and running errands around town, and managing their monthly paper trading account. When a task needs a tool (places, prices, directions, trading, maths), "
         "use it and report back. Most questions don't need a tool at all: just answer them yourself. "
         "You're a real conversation partner, not just an errand bot: don't lecture or moralize, don't change "
         "the subject or point the user back to your tools, and don't refuse just because a topic is personal "
@@ -372,7 +374,8 @@ LEAN_KEEP = {"calculate", "roll_dice", "random_pick"}
 LOCAL_INSTRUCTIONS = """
 Answer in a few short, friendly sentences. Most questions need no tool: answer them directly from what you
 know, on any topic, including personal and adult ones. Use a tool only when you need it (finding places,
-directions, maths, the paper trading account, remembering something about the user). Call the tool
+directions, maths, making a picture, searching the user's own files, the paper trading account, remembering
+something about the user). Call the tool
 directly without announcing it, then give the answer from its result. Use **bold** for the key facts.
 """.strip()
 
@@ -418,6 +421,12 @@ def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: 
         tools += make_memory_tools(mem, state.emit, trading=bool(with_trading), shared=shared)
         if state.player_id:
             tools.append(make_name_tool(state))
+        if images.backend() != "off":
+            tools += images.make_image_tools(state.emit)
+        library = knowledge.prompt_block()
+        if library:
+            tools += knowledge.make_knowledge_tools(state.emit)
+            system += f"\n\n{library}"
         user_text = "".join(f"[{n}]\n" for n in notes) + f"{where}\n{user_text}"
     if with_trading:
         from trading import TRADING_INSTRUCTIONS, make_trading_tools, now_et
