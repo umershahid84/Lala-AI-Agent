@@ -76,6 +76,23 @@ const TOOL_GESTURE = {
   find_options: "search", get_account: "search", set_location: "nod", set_preferred_name: "wave", web_search: "search",
 };
 
+// ------------------------------------------------------------------ lip-sync: letters -> mouth shapes (visemes)
+// [shape, how open]; spoken text is walked letter by letter, re-synced on every word the speech engine reports
+function viseme(ch) {
+  const c = (ch || " ").toLowerCase();
+  if (c === "a") return ["A", 0.95];
+  if ("eiy".includes(c)) return ["E", 0.55];
+  if (c === "o") return ["O", 0.8];
+  if ("uwq".includes(c)) return ["U", 0.45];
+  if ("mbp".includes(c)) return ["M", 0];
+  if ("fv".includes(c)) return ["F", 0.15];
+  if ("szcxj".includes(c)) return ["S", 0.25];
+  if ("lntdrh".includes(c)) return ["L", 0.35];
+  if ("gk".includes(c)) return ["E", 0.4];
+  if (/[0-9]/.test(c)) return ["E", 0.5];
+  return ["rest", 0];   // spaces and punctuation: lips together briefly
+}
+
 // ------------------------------------------------------------------ the avatar
 class Avatar3D {
   constructor(host) {
@@ -93,6 +110,8 @@ class Avatar3D {
     this.nextIdle = 9;
     this.props = {};
     this.mouthKey = "";
+    this.lip = null;          // { text, base, t0, cps } while Lala's voice is speaking
+    this.lipOpen = 0;
   }
 
   init() {
@@ -263,6 +282,21 @@ class Avatar3D {
       if (h > 14) { g.fillStyle = teeth; g.fillRect(W / 2 - w * 0.55, H / 2 - curve - h * 0.18, w * 1.1, Math.min(10, h * 0.22)); }
       if (h > 24) { g.fillStyle = tongue; g.beginPath(); g.ellipse(W / 2, H / 2 + h * 0.6, w * 0.4, h * 0.22, 0, 0, 7); g.fill(); }
     };
+    if (kind.startsWith("v:")) {            // lip-sync shapes
+      const v = kind.slice(2), sad = this.mood === "sad" ? -8 : 6;
+      const ellipse = (rx, ry) => { g.fillStyle = inside; g.beginPath(); g.ellipse(W / 2, H / 2, rx, ry, 0, 0, 7); g.fill(); g.stroke(); };
+      const teethBar = (w, h, y = H / 2 - h / 2) => { g.fillStyle = teeth; g.fillRect(W / 2 - w / 2, y, w, h); };
+      if (v === "A") openShape(36, 12 + open * 32, sad);
+      else if (v === "E") openShape(44, 8 + open * 22, sad);
+      else if (v === "O") ellipse(15 + open * 3, 12 + open * 16);
+      else if (v === "U") ellipse(9, 9);
+      else if (v === "M") { g.lineWidth = 11; g.beginPath(); g.moveTo(54, 50); g.quadraticCurveTo(80, 50 + sad * 0.4, 106, 50); g.stroke(); }
+      else if (v === "F") { teethBar(46, 10, 40); g.beginPath(); g.moveTo(50, 54); g.quadraticCurveTo(80, 60, 110, 54); g.stroke(); }
+      else if (v === "S") { g.fillStyle = inside; g.fillRect(48, 40, 64, 18); teethBar(60, 14, 42); g.strokeRect(48, 40, 64, 18); }
+      else { openShape(32, 10 + open * 16, sad); g.fillStyle = tongue; g.fillRect(W / 2 - 8, H / 2 - 4, 16, 6); }
+      this.mouthTex.needsUpdate = true;
+      return;
+    }
     if (open > 0.08 && kind !== "tongue") {   // talking: open mouth shaped by the mood
       const curve = { smile: 8, smileClosed: 8, grin: 12, frown: -10, flat: 0, wavy: 0, smirk: 4, o: 0, "o-small": 0 }[kind] ?? 4;
       if (kind === "o" || kind === "o-small") { g.fillStyle = inside; g.beginPath(); g.ellipse(W / 2, H / 2, 16 + open * 10, 10 + open * 26, 0, 0, 7); g.fill(); g.stroke(); }
@@ -301,6 +335,10 @@ class Avatar3D {
     this.gestures.push({ name, t0: this.clock?.getElapsedTime() ?? 0 });
   }
   toolUsed(tool) { const g = TOOL_GESTURE[tool]; if (g) this.gesture(g); }
+  // lip-sync with the speech engine: start of a spoken piece, each word it reports, and the end
+  lipStart(text, rate = 1) { this.lip = { text: String(text), base: 0, t0: this.clock?.getElapsedTime() ?? 0, cps: 14.5 * rate }; }
+  lipAt(charIndex) { if (this.lip) { this.lip.base = charIndex; this.lip.t0 = this.clock?.getElapsedTime() ?? 0; } }
+  lipEnd() { this.lip = null; }
   talkPulse(seconds = 0.6) { this.talkUntil = Math.max(this.talkUntil, (this.clock?.getElapsedTime() ?? 0) + seconds); }
   setTalking(on) { this.talking = on; }
   setListening(on) { this.listening = on; }
@@ -349,9 +387,18 @@ class Avatar3D {
       if (!busy && !this.working && !this.talking && this.mood !== "sleepy") this.gesture(["stretch", "nod", "hop", "search", "wave", "giggle"][Math.floor(Math.random() * 6)]);
     }
     // talking: mouth moves, head bobs a little, hands help
-    const talk = this.talking || t < this.talkUntil;
+    const talk = this.talking || t < this.talkUntil || !!this.lip;
     let open = 0;
-    if (talk && pose.mouth !== "tongue") {
+    if (this.lip) {
+      // real lip-sync: the mouth shape of the letter being spoken right now
+      const pos = this.lip.base + (t - this.lip.t0) * this.lip.cps;
+      const [shape, o] = pos < this.lip.text.length ? viseme(this.lip.text[Math.floor(pos)]) : ["rest", 0];
+      this.lipOpen += (o - this.lipOpen) * Math.min(1, dt * 28);
+      pose.mouth = shape === "rest" ? (pose.mouth === "frown" ? "frown" : "smileClosed") : "v:" + shape;
+      open = this.lipOpen;
+      pose.headX += Math.sin(t * 5.1) * 0.035; pose.headZ += Math.sin(t * 3.7) * 0.03;
+      if (!busy) { pose.rEl += Math.sin(t * 4.2) * 0.22 - 0.3; pose.rShX -= 0.18; }
+    } else if (talk && pose.mouth !== "tongue") {
       open = Math.max(0, Math.sin(t * 13) * 0.5 + Math.sin(t * 7.3) * 0.35 + 0.15);
       pose.headX += Math.sin(t * 5.1) * 0.04; pose.headZ += Math.sin(t * 3.7) * 0.03;
       if (!busy) { pose.rEl += Math.sin(t * 4.2) * 0.25 - 0.3; pose.rShX -= 0.2; }

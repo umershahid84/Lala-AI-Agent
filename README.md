@@ -64,6 +64,11 @@ pointer, his eyebrows and cheeks move, and his mouth changes shape and moves whe
   Tap the mic while he's talking to interrupt him.
 - **His voice:** pick any voice installed on your computer under his avatar (he picks a male English voice
   by default), or untick **🔊 Speak** to keep him quiet.
+- **🔁 Hear it again:** every answer has a small 🔁 button next to Lala's name. Click it and he reads that
+  answer out loud again (even with 🔊 Speak off).
+- **Lip-sync:** while Lala talks, the 3D Lala in the left panel moves his mouth to the words being read
+  (ah, ee, oh, oo, mm, ff, ss shapes). It re-syncs on every word the voice reports, so it lines up best with
+  voices that report word boundaries (the Microsoft voices in Edge/Windows do this well).
 - Voice uses the browser's built-in speech: listening works in **Chrome, Edge and Safari** (not Firefox).
   In Chrome, speech recognition is done by Google's online service. Lala's speaking voice runs on your
   computer. Browsers only let a page talk after you click, which is why startup asks you to tap your name.

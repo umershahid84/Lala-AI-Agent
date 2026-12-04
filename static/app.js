@@ -322,10 +322,7 @@ function streamDelta(text) {
   window.lalaAvatar?.talkPulse(0.5);
   if (!streaming) {
     if (!text.trim()) return;
-    streaming = document.createElement("div");
-    streaming.className = "msg agent";
-    streaming.innerHTML = `<div class="who"></div><div class="body"></div>`;
-    streaming.querySelector(".who").textContent = state.speaker || state.name;
+    streaming = agentBubble();
     streaming.raw = "";
     $("feed").querySelector(".welcome")?.remove();
     $("feed").append(streaming);
@@ -341,15 +338,23 @@ function streamEnd(text) {
   window.voice?.speak(text);
   if (!streaming) { addAgentMsg(text); return; }
   streaming.querySelector(".body").innerHTML = markdown(text);
+  streaming.dataset.say = text;
   streaming = null;
   scrollDown();
 }
 
-async function addAgentMsg(text) {
+function agentBubble() {
   const d = document.createElement("div");
   d.className = "msg agent";
-  d.innerHTML = `<div class="who"></div><div class="body"></div>`;
-  d.querySelector(".who").textContent = state.speaker || state.name;
+  d.innerHTML = `<div class="who"><span></span><button type="button" class="repeat" title="Read it again" aria-label="Read it again">🔁</button></div><div class="body"></div>`;
+  d.querySelector(".who span").textContent = state.speaker || state.name;
+  d.querySelector(".repeat").onclick = () => { if (d.dataset.say) window.voice?.repeat(d.dataset.say); };
+  return d;
+}
+
+async function addAgentMsg(text) {
+  const d = agentBubble();
+  d.dataset.say = text;
   $("feed").append(d);
   const body = d.querySelector(".body");
   // typewriter effect, then swap in formatted markdown

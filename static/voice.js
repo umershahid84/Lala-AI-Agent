@@ -79,9 +79,9 @@
     }
     return out.filter(Boolean);
   }
-  function speak(text, onDone) {
+  function speak(text, onDone, opts = {}) {
     const t = clean(text);
-    if (!synth || !speakOn() || !t) { onDone?.(); afterSpeech(); return; }
+    if (!synth || (!speakOn() && !opts.force) || !t) { onDone?.(); afterSpeech(); return; }
     stopListening();
     const parts = chunks(t);
     for (const [i, piece] of parts.entries()) {
@@ -101,11 +101,16 @@
       };
       // safety net: some speech engines never report "end"
       const timer = setTimeout(finish, piece.length * 95 + 4000);
-      u.onend = finish; u.onerror = finish;
+      // lip-sync: the 3D Lala mouths exactly this piece, re-syncing on every word the engine reports
+      u.onstart = () => window.lalaAvatar?.lipStart(piece, u.rate);
+      u.onboundary = (e) => { if (e.name === "word" || !e.name) window.lalaAvatar?.lipAt(e.charIndex); };
+      u.onend = () => { window.lalaAvatar?.lipEnd(); finish(); };
+      u.onerror = () => { window.lalaAvatar?.lipEnd(); finish(); };
       synth.speak(u);
     }
   }
   function stopSpeaking() {
+    window.lalaAvatar?.lipEnd();
     if (synth) synth.cancel();
     pending = 0;
     setUi();
@@ -369,6 +374,8 @@
 
   window.voice = {
     speak,
+    // the 🔁 button: read an answer again (even if "Speak" is off)
+    repeat(text) { stopSpeaking(); speak(text, null, { force: true }); },
     stopAll,
     isActive: () => talk || listening || pending > 0,
     missionStarted() { missionRunning = true; stopListening(); setUi(); },
