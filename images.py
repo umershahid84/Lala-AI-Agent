@@ -6,7 +6,8 @@ Where the picture is made (LALA_IMAGE_BACKEND, default "auto"):
             needs a graphics card.
     online  Pollinations (https://pollinations.ai). Without a key it uses their basic free model (soft,
             blurry faces) and is often busy. With a free API key from https://enter.pollinations.ai in
-            POLLINATIONS_API_KEY it uses a much better model (Z-Image Turbo; LALA_IMAGE_MODEL picks another).
+            POLLINATIONS_API_KEY it uses a much better model (Microsoft MAI-Image 2.7, with Z-Image Turbo and FLUX
+            as backups; LALA_IMAGE_MODEL picks another).
             The picture description is sent to their servers.
     auto    local when it's running, otherwise online (set LALA_IMAGE_ONLINE=0 to never go online)
     off     no pictures
@@ -17,6 +18,7 @@ Pictures are saved in data/images/ and shown in the chat with a download link.
 from __future__ import annotations
 
 import base64
+import logging
 import os
 import random
 import re
@@ -30,12 +32,16 @@ from anthropic import beta_tool
 
 from market import DATA_DIR
 
+log = logging.getLogger("agent-lala")
 IMAGES_DIR = DATA_DIR / "images"
 BACKEND = os.environ.get("LALA_IMAGE_BACKEND", "auto").strip().lower()
 SD_URL = os.environ.get("LALA_SD_URL", "http://127.0.0.1:7860").rstrip("/")
 ONLINE_OK = os.environ.get("LALA_IMAGE_ONLINE", "1") != "0"
 POLLINATIONS_KEY = os.environ.get("POLLINATIONS_API_KEY", "").strip()
-ONLINE_MODEL = os.environ.get("LALA_IMAGE_MODEL", "zimage").strip()
+# Microsoft MAI-Image 2.7: free with a key, made for realistic photos (clear faces). If it's down or says
+# no, Lala tries Z-Image Turbo, then FLUX schnell.
+ONLINE_MODEL = os.environ.get("LALA_IMAGE_MODEL", "microsoft/mai-image-2.7").strip()
+BACKUP_MODELS = ["zimage", "flux"]
 # extra words that help the online models draw clear faces and details
 QUALITY = "sharp focus, highly detailed, clear natural faces, realistic eyes, professional quality"
 SIZES = {"square": (1024, 1024), "wide": (1344, 768), "tall": (768, 1344)}
@@ -82,18 +88,10 @@ def _local(prompt: str, w: int, h: int) -> bytes:
         raise ImageError(f"Your Stable Diffusion at {SD_URL} didn't make the picture ({err}).") from None
 
 
-def _online(prompt: str, w: int, h: int) -> bytes:
-    text = quote(f"{prompt[:850]}, {QUALITY}")
-    seed = random.randint(1, 10**9)
-    if POLLINATIONS_KEY:   # the better models need a (free) account key
-        url = (f"https://gen.pollinations.ai/image/{text}?model={quote(ONLINE_MODEL)}"
-               f"&width={w}&height={h}&nologo=true&safe=true&seed={seed}")
-        headers = {"Authorization": f"Bearer {POLLINATIONS_KEY}"}
-    else:
-        url = f"https://image.pollinations.ai/prompt/{text}?width={w}&height={h}&nologo=true&safe=true&seed={seed}"
-        headers = {}
+def _fetch(url: str, headers: dict, model: str) -> bytes:
+    """One picture request. The service is often busy (503 / 429 / timeouts): try three times, waiting a little
+    longer each time. Raises ImageError; .model_problem says another model might still work."""
     last = ""
-    # the free service is often busy (503 / 429 / timeouts): try three times, waiting a little longer each time
     for attempt in range(3):
         if attempt:
             time.sleep(4 * attempt)
@@ -107,13 +105,40 @@ def _online(prompt: str, w: int, h: int) -> bytes:
         if r.status_code in (401, 403):
             raise ImageError("Pollinations didn't accept the API key in POLLINATIONS_API_KEY. Check it at "
                              "enter.pollinations.ai, or remove it to use the basic free model.")
-        if r.status_code == 402:
-            raise ImageError(f"Your Pollinations account has no credit left for the {ONLINE_MODEL} model today.")
         last = f"said no (error {r.status_code})"
+        if r.status_code == 402:
+            last = f"has no credit left for the {model} model"
+            break
         if r.status_code not in (429, 500, 502, 503, 504):
             break
-    raise ImageError(f"The online picture service {last}, even after a few tries. It's probably busy: try again "
+    err = ImageError(f"The online picture service {last}, even after a few tries. It's probably busy: try again "
                      "in a minute.")
+    err.model_problem = True
+    raise err
+
+
+def _online(prompt: str, w: int, h: int) -> bytes:
+    text = quote(f"{prompt[:850]}, {QUALITY}")
+    seed = random.randint(1, 10**9)
+    if not POLLINATIONS_KEY:
+        return _fetch(f"https://image.pollinations.ai/prompt/{text}?width={w}&height={h}&nologo=true&safe=true"
+                      f"&seed={seed}", {}, "basic")
+    # the better models need a (free) account key; if the chosen model is down or says no, try the backups
+    headers = {"Authorization": f"Bearer {POLLINATIONS_KEY}"}
+    err: ImageError | None = None
+    for model in dict.fromkeys([ONLINE_MODEL, *BACKUP_MODELS]):
+        url = (f"https://gen.pollinations.ai/image/{text}?model={quote(model)}"
+               f"&width={w}&height={h}&nologo=true&safe=true&seed={seed}")
+        try:
+            data = _fetch(url, headers, model)
+            if model != ONLINE_MODEL:
+                log.info("Pictures: %s didn't work, made it with %s instead", ONLINE_MODEL, model)
+            return data
+        except ImageError as e:
+            if not getattr(e, "model_problem", False):
+                raise
+            err = e
+    raise err
 
 
 def create(prompt: str, size: str = "square") -> dict[str, Any]:

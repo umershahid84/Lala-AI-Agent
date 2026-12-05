@@ -156,7 +156,8 @@ in the chat with a **⬇️ Download** link (pictures are also kept in `data/ima
   **For much better pictures**, especially people, make a free account at
   [enter.pollinations.ai](https://enter.pollinations.ai), create an API key, and set it before starting Lala:
   `$env:POLLINATIONS_API_KEY = "your-key"` (Windows PowerShell; `setx POLLINATIONS_API_KEY "your-key"` keeps it
-  for new windows). Lala then uses the Z-Image Turbo model (`LALA_IMAGE_MODEL` picks another). Keep the key
+  for new windows). Lala then uses Microsoft's MAI-Image 2.7 model, made for realistic photos and clear faces (if it's busy or
+  down he falls back to Z-Image Turbo, then FLUX; `LALA_IMAGE_MODEL` picks another). Keep the key
   private and never put it in the project's files.
 - **Free, private, on your PC:** if you have a graphics card, install
   [Stable Diffusion WebUI Forge](https://github.com/lllyasviel/stable-diffusion-webui-forge) (or AUTOMATIC1111 /
