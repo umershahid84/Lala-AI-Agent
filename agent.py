@@ -380,6 +380,31 @@ directly without announcing it, then give the answer from its result. Use **bold
 """.strip()
 
 
+# The free local brain reads every tool description before it can answer, which on a PC without a graphics
+# card costs about a minute for all of them. So it only gets the tool groups a message looks like it needs
+# ("hi" gets none and answers fast). A group stays on for the next message too, for follow-ups ("yes, go").
+LOCAL_ROUTES = {
+    "map": re.compile(r"\b(near\w*|closest|around|stores?|shops?|market\w*|mall|pharmac\w*|chemist|gas|fuel|"
+                      r"restaurants?|cafes?|coffee|food|eat|grocer\w*|milk|bread|eggs|prices?|cheap\w*|deals?|buy|"
+                      r"directions?|route|drive|walk|take me|go to|get to|how far|where|location|address|open|"
+                      r"hours|town|map|trip|let'?s go|navigate|bank|atm|hospital|doctor|park)\b", re.I),
+    "image": re.compile(r"\b(draw\w*|paint\w*|sketch\w*|pictures?|images?|photos?|illustrat\w*|logos?|wallpapers?|"
+                        r"posters?|art(work)?|render|cartoon|avatar|icon|design)\b", re.I),
+    "files": re.compile(r"\b(files?|documents?|docs?|pdfs?|notes|spreadsheets?|excel|word|pptx?|slides|upload\w*|"
+                        r"library|summar\w*|according|my (lease|contract|budget|report|cv|resume|data))\b", re.I),
+    "memory": re.compile(r"\b(remember|forget|call me|my name|i (like|love|hate|prefer)|i'?m (a|an|vegan|vegetarian))\b", re.I),
+    "math": re.compile(r"\d\s*%|\d\s*[-+*/x×÷^]\s*\d|\b(calculate|math|percent(age)?|times|divided|plus|minus|"
+                       r"square root|sqrt|average|total|split|tip|dice|roll|random|pick one|choose)\b", re.I),
+}
+
+
+def local_groups(state: "AgentState", text: str) -> set[str]:
+    groups = {g for g, rx in LOCAL_ROUTES.items() if rx.search(text)}
+    sticky = set(state.real.get("local_groups", []))
+    state.real["local_groups"] = sorted(groups)
+    return groups | sticky
+
+
 def _claude_trace(message: Any) -> dict:
     """An assistant message in the common chat format, for the training log."""
     text = " ".join(b.text for b in message.content if b.type == "text").strip()
@@ -401,7 +426,9 @@ def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: 
     """
     lean = brain == "local"
     persona = PERSONALITIES[state.personality]
-    tools: list[Any] = [t for t in make_tools(state) if not lean or t.name in LEAN_KEEP]
+    groups = local_groups(state, user_text) if lean else set()
+    use = (lambda g: not lean or g in groups)
+    tools: list[Any] = [t for t in make_tools(state) if not lean or (t.name in LEAN_KEEP and use("math"))]
     system = f"{persona['style']}\n\n{LOCAL_INSTRUCTIONS if lean else SHARED_INSTRUCTIONS}"
     notes: list[str] = []
     mem, shared = person_memory(state.player_id), shared_memory()
@@ -410,22 +437,27 @@ def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: 
     if is_lala:
         notes, state.city.notes = state.city.notes, []
         if world == "real":
-            tools += make_real_tools(state, state.emit)
-            system += f"\n\n{REAL_INSTRUCTIONS}"
+            if use("map"):
+                tools += make_real_tools(state, state.emit)
+                system += f"\n\n{REAL_INSTRUCTIONS}"
             where = state.real.get("label")
             where = f"[The user is at {where}.]" if where else "[The user's location is unknown.]"
         else:
-            tools += make_city_tools(state.city, state.emit)
-            system += f"\n\n{CITY_INSTRUCTIONS}"
+            if use("map"):
+                tools += make_city_tools(state.city, state.emit)
+                system += f"\n\n{CITY_INSTRUCTIONS}"
             where = f"[You are at {state.city.snapshot()['where']} in Lalaville.]"
-        tools += make_memory_tools(mem, state.emit, trading=bool(with_trading), shared=shared)
-        if state.player_id:
-            tools.append(make_name_tool(state))
-        if images.backend() != "off":
+        if use("memory") or with_trading:
+            tools += make_memory_tools(mem, state.emit, trading=bool(with_trading), shared=shared)
+            if state.player_id:
+                tools.append(make_name_tool(state))
+        if images.backend() != "off" and use("image"):
             tools += images.make_image_tools(state.emit)
         library = knowledge.prompt_block()
         if library:
-            tools += knowledge.make_knowledge_tools(state.emit)
+            # the local brain always gets the search tool (any question might be in the files), the rest on demand
+            lib_tools = knowledge.make_knowledge_tools(state.emit)
+            tools += lib_tools if use("files") else [t for t in lib_tools if t.name == "search_my_files"]
             system += f"\n\n{library}"
         user_text = "".join(f"[{n}]\n" for n in notes) + f"{where}\n{user_text}"
     if with_trading:

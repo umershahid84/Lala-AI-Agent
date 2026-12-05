@@ -97,8 +97,9 @@ Pick Lala's brain in the top bar:
 **Speed.** Local models run on your own computer, so speed depends on it (a graphics card helps a lot;
 check with `ollama ps` while Lala is answering: "GPU" is fast, "CPU" is slow). To keep him quick, the free brain:
 streams his answer word by word, skips "thinking" (set `LALA_LOCAL_THINK=1` to allow it), keeps the model
-loaded for an hour, gets a short instruction set and only the tools it needs (trading tools only when you
-talk about trading), and the model is pre-loaded when the app starts. If Ollama reports the model is running on the CPU, Lala automatically switches to a small installed model
+loaded for an hour, gets a short instruction set and only the tools each message needs (a plain chat like "hi" goes out with
+no map, picture or trading tools, about 700 tokens instead of 2,600; "find a pharmacy" switches the map tools on,
+"draw…" the picture tool, and they stay on for your next message so follow-ups like "yes, let's go" work), and the model is pre-loaded when the app starts. If Ollama reports the model is running on the CPU, Lala automatically switches to a small installed model
 (`qwen3.5:4b`, `llama3.2:3b`, …) and says so in the terminal; `ollama pull qwen3.5:4b` gives the best small one.
 Set `LALA_LOCAL_MODEL` to force a specific model. For speed and quality together, use the Claude brain. Web search is only available with the Claude brain.
 
