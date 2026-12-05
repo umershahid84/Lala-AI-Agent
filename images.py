@@ -4,8 +4,10 @@ Where the picture is made (LALA_IMAGE_BACKEND, default "auto"):
     local   your own Stable Diffusion running on this PC: Stable Diffusion WebUI Forge, AUTOMATIC1111 or
             SD.Next started with the --api flag (LALA_SD_URL, default http://127.0.0.1:7860). Free, private,
             needs a graphics card.
-    online  Pollinations (https://pollinations.ai): free, no account or key. The picture description is
-            sent to their servers.
+    online  Pollinations (https://pollinations.ai). Without a key it uses their basic free model (soft,
+            blurry faces) and is often busy. With a free API key from https://enter.pollinations.ai in
+            POLLINATIONS_API_KEY it uses a much better model (Z-Image Turbo; LALA_IMAGE_MODEL picks another).
+            The picture description is sent to their servers.
     auto    local when it's running, otherwise online (set LALA_IMAGE_ONLINE=0 to never go online)
     off     no pictures
 
@@ -32,6 +34,10 @@ IMAGES_DIR = DATA_DIR / "images"
 BACKEND = os.environ.get("LALA_IMAGE_BACKEND", "auto").strip().lower()
 SD_URL = os.environ.get("LALA_SD_URL", "http://127.0.0.1:7860").rstrip("/")
 ONLINE_OK = os.environ.get("LALA_IMAGE_ONLINE", "1") != "0"
+POLLINATIONS_KEY = os.environ.get("POLLINATIONS_API_KEY", "").strip()
+ONLINE_MODEL = os.environ.get("LALA_IMAGE_MODEL", "zimage").strip()
+# extra words that help the online models draw clear faces and details
+QUALITY = "sharp focus, highly detailed, clear natural faces, realistic eyes, professional quality"
 SIZES = {"square": (1024, 1024), "wide": (1344, 768), "tall": (768, 1344)}
 NAME_RE = re.compile(r"^[a-f0-9]{32}\.(png|jpg)$")
 NEGATIVE = "blurry, low quality, deformed, extra fingers, watermark, text artifacts, nsfw, nude"
@@ -77,15 +83,37 @@ def _local(prompt: str, w: int, h: int) -> bytes:
 
 
 def _online(prompt: str, w: int, h: int) -> bytes:
-    url = (f"https://image.pollinations.ai/prompt/{quote(prompt[:900])}"
-           f"?width={w}&height={h}&nologo=true&safe=true&seed={random.randint(1, 10**9)}")
-    try:
-        r = httpx.get(url, timeout=httpx.Timeout(180, connect=10), follow_redirects=True)
-    except httpx.HTTPError as err:
-        raise ImageError(f"The free online picture service didn't answer ({type(err).__name__}). Try again in a minute.") from None
-    if r.status_code != 200 or not r.headers.get("content-type", "").startswith("image/"):
-        raise ImageError(f"The free online picture service said no (error {r.status_code}). Try again or change the description.")
-    return r.content
+    text = quote(f"{prompt[:850]}, {QUALITY}")
+    seed = random.randint(1, 10**9)
+    if POLLINATIONS_KEY:   # the better models need a (free) account key
+        url = (f"https://gen.pollinations.ai/image/{text}?model={quote(ONLINE_MODEL)}"
+               f"&width={w}&height={h}&nologo=true&safe=true&seed={seed}")
+        headers = {"Authorization": f"Bearer {POLLINATIONS_KEY}"}
+    else:
+        url = f"https://image.pollinations.ai/prompt/{text}?width={w}&height={h}&nologo=true&safe=true&seed={seed}"
+        headers = {}
+    last = ""
+    # the free service is often busy (503 / 429 / timeouts): try three times, waiting a little longer each time
+    for attempt in range(3):
+        if attempt:
+            time.sleep(4 * attempt)
+        try:
+            r = httpx.get(url, headers=headers, timeout=httpx.Timeout(180, connect=10), follow_redirects=True)
+        except httpx.HTTPError as err:
+            last = f"didn't answer ({type(err).__name__})"
+            continue
+        if r.status_code == 200 and r.headers.get("content-type", "").startswith("image/"):
+            return r.content
+        if r.status_code in (401, 403):
+            raise ImageError("Pollinations didn't accept the API key in POLLINATIONS_API_KEY. Check it at "
+                             "enter.pollinations.ai, or remove it to use the basic free model.")
+        if r.status_code == 402:
+            raise ImageError(f"Your Pollinations account has no credit left for the {ONLINE_MODEL} model today.")
+        last = f"said no (error {r.status_code})"
+        if r.status_code not in (429, 500, 502, 503, 504):
+            break
+    raise ImageError(f"The online picture service {last}, even after a few tries. It's probably busy: try again "
+                     "in a minute.")
 
 
 def create(prompt: str, size: str = "square") -> dict[str, Any]:
@@ -111,7 +139,9 @@ def make_image_tools(emit) -> list[Any]:
         """Make a picture (illustration, photo-style image, poster, card, logo idea, wallpaper...) and show it
         to the user in the chat. Use it whenever they ask you to draw, create, generate or design an image.
         Write a rich English description: subject, setting, style (e.g. "watercolour", "3D render",
-        "photo"), colours, mood, lighting. Never make sexual or nude images, pictures of real private
+        "photo"), colours, mood, lighting. Get cultural details right (e.g. a Pakistani shadi: bride in a red
+        lehenga or gharara with gold jewellery and mehndi, groom in a sherwani with a sehra, not a sari).
+        For people, ask for a clear view of their faces. Never make sexual or nude images, pictures of real private
         people, or anything meant to fool people into thinking it's real (fake news, fake documents).
         Pictures can't reliably contain exact text.
 
@@ -133,4 +163,5 @@ def make_image_tools(emit) -> list[Any]:
 
 def status() -> dict[str, Any]:
     b = backend()
-    return {"backend": b, "local_url": SD_URL, "local_running": local_running(), "online_allowed": ONLINE_OK}
+    return {"backend": b, "local_url": SD_URL, "local_running": local_running(), "online_allowed": ONLINE_OK,
+            "online_model": ONLINE_MODEL if POLLINATIONS_KEY else "basic (no key)"}

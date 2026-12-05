@@ -150,8 +150,14 @@ a new file counts as soon as it shows ✅ in the panel.
 Ask "draw me a cat astronaut in watercolour" or "make a wide sunset wallpaper" and the picture shows up
 in the chat with a **⬇️ Download** link (pictures are also kept in `data/images/`).
 
-- **Free, online (default):** pictures are made by [Pollinations](https://pollinations.ai). There's no account
-  or key, but your picture description is sent to their service.
+- **Online (default):** pictures are made by [Pollinations](https://pollinations.ai), and your picture
+  description is sent to their service. With no account it uses their basic free model: fine for
+  cartoons and scenery, but faces come out soft and it's often busy (Lala retries three times).
+  **For much better pictures**, especially people, make a free account at
+  [enter.pollinations.ai](https://enter.pollinations.ai), create an API key, and set it before starting Lala:
+  `$env:POLLINATIONS_API_KEY = "your-key"` (Windows PowerShell; `setx POLLINATIONS_API_KEY "your-key"` keeps it
+  for new windows). Lala then uses the Z-Image Turbo model (`LALA_IMAGE_MODEL` picks another). Keep the key
+  private and never put it in the project's files.
 - **Free, private, on your PC:** if you have a graphics card, install
   [Stable Diffusion WebUI Forge](https://github.com/lllyasviel/stable-diffusion-webui-forge) (or AUTOMATIC1111 /
   SD.Next), start it with the `--api` flag, and Lala uses it automatically whenever it's running
