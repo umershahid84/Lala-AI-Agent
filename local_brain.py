@@ -180,8 +180,15 @@ def warm_up() -> None:
     CPU-only computer switch to a small installed model (much faster) when there is one."""
     global CPU_ONLY
     st = status()
-    if not st.get("installed"):
+    how = "you chose it with LALA_LOCAL_MODEL" if CHOSEN_MODEL else "picked automatically; set LALA_LOCAL_MODEL to choose"
+    if not st.get("available"):
+        log.info("Local brain: Ollama isn't running at %s", OLLAMA_URL)
         return
+    if not st.get("installed"):
+        log.warning("Local brain: model '%s' (%s) isn't installed in Ollama. Installed: %s",
+                    LOCAL_MODEL, how, ", ".join(st.get("models", [])) or "none")
+        return
+    log.info("Local brain: using model '%s' (%s)", LOCAL_MODEL, how)
     try:
         _load(LOCAL_MODEL)
     except httpx.HTTPError:
