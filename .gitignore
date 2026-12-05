@@ -1,3 +1,7 @@
 __pycache__/
 .venv/
 data/
+
+# trained models (far too big for Git)
+lala-model/
+*.gguf
