@@ -110,8 +110,15 @@ def _fetch(url: str, headers: dict, model: str) -> bytes:
                              "enter.pollinations.ai, or remove it to use the basic free model.")
         last = f"said no (error {r.status_code})"
         if r.status_code == 402:
-            last = f"has no credit left for the {model} model"
-            break
+            if not POLLINATIONS_KEY:
+                msg = ("Pollinations' free no-key service is turning requests away right now. Try again in a "
+                       "minute, or add a free API key from enter.pollinations.ai (POLLINATIONS_API_KEY) for the "
+                       "reliable service and much better pictures.")
+            else:
+                msg = f"Your Pollinations account has no credit left for the {model} model right now."
+            err = ImageError(msg)
+            err.model_problem = True
+            raise err
         if r.status_code not in (429, 500, 502, 503, 504):
             break
     err = ImageError(f"The online picture service {last}, even after a few tries. It's probably busy: try again "
