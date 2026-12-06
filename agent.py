@@ -452,8 +452,7 @@ def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: 
             if state.player_id:
                 tools.append(make_name_tool(state))
         if images.backend() != "off" and use("image"):
-            adult_pics = images.adult_allowed(profiles.get_adult(state.player_id) if state.player_id else None)
-            tools += images.make_image_tools(state.emit, adult=adult_pics)
+            tools += images.make_image_tools(state.emit)
         library = knowledge.prompt_block()
         if library:
             # the local brain always gets the search tool (any question might be in the files), the rest on demand
