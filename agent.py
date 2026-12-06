@@ -24,6 +24,7 @@ from city import CITY_INSTRUCTIONS, CityState, make_city_tools
 from realworld import REAL_INSTRUCTIONS, make_real_tools
 import profiles
 from memory import make_memory_tools, person_memory, shared_memory
+import documents
 import images
 import knowledge
 import netguard
@@ -395,6 +396,8 @@ LOCAL_ROUTES = {
                         r"posters?|art(work)?|render|cartoon|avatar|icon|design)\b", re.I),
     "files": re.compile(r"\b(files?|documents?|docs?|pdfs?|notes|spreadsheets?|excel|word|pptx?|slides|upload\w*|"
                         r"library|summar\w*|according|my (lease|contract|budget|report|cv|resume|data))\b", re.I),
+    "file": re.compile(r"\b(word (file|doc\w*)|docx|pdf|power ?point|pptx|slides?|slideshow|presentation|video|mp4|"
+                       r"movie|download\w*|export|save (it|this|that) as|as a (file|document)|formatted|printable)\b", re.I),
     "memory": re.compile(r"\b(remember|forget|call me|my name|i (like|love|hate|prefer)|i'?m (a|an|vegan|vegetarian))\b", re.I),
     "math": re.compile(r"\d\s*%|\d\s*[-+*/x×÷^]\s*\d|\b(calculate|math|percent(age)?|times|divided|plus|minus|"
                        r"square root|sqrt|average|total|split|tip|dice|roll|random|pick one|choose)\b", re.I),
@@ -473,6 +476,8 @@ def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: 
                 tools.append(make_name_tool(state))
         if images.backend() != "off" and use("image") and (online or images.local_running()):
             tools += images.make_image_tools(state.emit)
+        if use("file"):                            # Word / PDF / PowerPoint / video files, made offline
+            tools += documents.make_file_tools(state, state.emit)
         if wiki.status()["available"] and (use("wiki") or use("web")):
             tools += wiki.make_wiki_tools(state.emit)
         if lean and online and use("web"):          # free web search for the local brain (Claude has its own)

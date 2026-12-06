@@ -209,6 +209,24 @@ something that needs the internet he says so (and that you can tick the box) and
 offline: the free local brain, offline Wikipedia, your files, his memory and Lalaville all keep working. (The
 browser itself still loads the map pictures and page libraries it was already showing.)
 
+## 📄 Files you can download: Word, PDF, PowerPoint and video
+
+Ask Lala for a file and it appears in the chat with a **⬇️ Download** button (PDFs and videos also open
+straight in the browser). Everything is made on your own PC with free libraries, so it works with
+🌐 Allow internet switched off.
+
+- **Word (.docx), PDF and PowerPoint (.pptx):** properly formatted, with a title, headings, paragraphs, bullet
+  and numbered lists, **bold** and *italic*. A song or poem keeps its line breaks, and lines like "**Chorus**"
+  become small headings. In PowerPoint each section becomes a slide.
+- **Video (.mp4):** a slideshow: a title card, then one slide per section (verse, heading…) with a soft fade,
+  each shown long enough to read. If you made pictures with Lala, he can put them on the slides (and in the
+  other files too). There's no narration or animation: that keeps it quick on a laptop without a graphics card
+  (a 30-second video takes a couple of seconds to make).
+- **Reuse an answer:** ask for a song, a letter or a plan, then say *"give me this in a properly formatted Word
+  file"*. Lala puts his previous answer in the file exactly as written, without typing it all again (quick with
+  the free local brain).
+- Files are kept in `data/files/`.
+
 ## 🌍 Real maps (OpenStreetMap)
 
 The big map shows **your real neighbourhood in 3D**: a tilted map ([MapLibre](https://maplibre.org)
@@ -328,6 +346,7 @@ browser ──POST /api/mission──▶ app.py ──▶ agent.run_mission()
 * `memory.py` — long-term memory (facts and feedback lessons per person, shared trading lessons), ratings and the training log.
 * `export_training.py` — turns rated conversations into a fine-tuning dataset.
 * `knowledge.py` — Lala's library: reads your files in `data/knowledge/`, keeps the index up to date, keyword + meaning search, and the `search_my_files` / `read_my_file` / `list_my_files` tools.
+* `documents.py` — the files Lala makes (Word, PDF, PowerPoint, slideshow video) and the `create_file` tool.
 * `wiki.py` — offline Wikipedia (Kiwix `.zim` files via `libzim`): search and article reading tools.
 * `websearch.py` — free DuckDuckGo web search and web page reading (`search_web`, `read_web_page`).
 * `router.py` — picks and runs the right lookups (Wikipedia, web, your files) before the free brain answers.
