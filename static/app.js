@@ -229,6 +229,7 @@ async function handle(ev, typing) {
     case "say_delta": streamDelta(ev.text); break;          // local brain: words appear as they're written
     case "say_end": streamEnd(ev.text); break;
     case "image": addImage(ev); break;
+    case "file": addFile(ev); break;
     case "library_search": break;  // shown as the tool call
     case "real_places": window.realMap?.places(ev); break;
     case "real_route": feed.append(window.realMap.route(ev.proposal)); break;
@@ -386,6 +387,32 @@ function addImage(ev) {
   d.querySelector(".img-dl").setAttribute("download", `lala-${ev.name}`);
   d.querySelector(".img-meta .muted").textContent = ev.backend === "local" ? "🖥️ made on your PC" : "🌐 made with Pollinations (free)";
   d.title = ev.prompt;
+  $("feed").append(d); scrollDown();
+}
+
+// a file Lala made (Word, PDF, PowerPoint, video): a card with a download button
+function addFile(ev) {
+  const icons = { docx: "📘", pdf: "📕", pptx: "📙", mp4: "🎬" };
+  const size = ev.size > 1048576 ? (ev.size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(ev.size / 1024)) + " KB";
+  const extra = ev.pages ? ` · ${ev.pages} page${ev.pages === 1 ? "" : "s"}` : ev.seconds ? ` · ${ev.seconds} s`
+    : ev.slides ? ` · ${ev.slides} slides` : "";
+  const d = document.createElement("div");
+  d.className = "msg agent file-msg";
+  d.innerHTML = `<div class="who"><span></span></div>
+    <div class="file-card"><span class="file-icon">${icons[ev.kind] || "📄"}</span>
+      <div class="file-main"><b></b><span class="muted"></span></div></div>
+    ${ev.kind === "mp4" ? '<video class="file-video" controls preload="metadata"></video>' : ""}
+    <div class="file-actions"><a class="file-dl" download>⬇️ Download</a>
+      ${ev.kind === "pdf" || ev.kind === "mp4" ? '<a class="file-open" target="_blank" rel="noopener">Open</a>' : ""}</div>`;
+  d.querySelector(".who span").textContent = `${state.speaker || state.name} made a file`;
+  d.querySelector(".file-main b").textContent = ev.name;
+  d.querySelector(".file-main .muted").textContent = `${ev.label}${extra} · ${size}`;
+  const url = encodeURI(ev.url);
+  d.querySelector(".file-dl").href = url;
+  d.querySelector(".file-dl").setAttribute("download", ev.name);
+  d.querySelector(".file-open")?.setAttribute("href", url);
+  const v = d.querySelector("video");
+  if (v) { v.src = url; v.onloadedmetadata = scrollDown; }
   $("feed").append(d); scrollDown();
 }
 

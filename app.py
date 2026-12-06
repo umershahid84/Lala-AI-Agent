@@ -21,6 +21,7 @@ from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+import documents
 import images
 import knowledge
 import netguard
@@ -247,11 +248,19 @@ def mission(req: MissionRequest) -> StreamingResponse:
                     return
             account.ensure_month()
             events.put({"type": "who", "name": PERSONALITIES[state.personality]["name"]})
+            said: list[str] = []
             for event in run_mission(state, text[:4000], effort=req.effort, web=req.web,
                                      account=account, market=market, brain=req.brain,
                                      trade_session=req.trade_session,
                                      world="game" if req.world == "game" else "real"):
+                if event.get("type") in ("say", "say_end") and event.get("text"):
+                    said.append(event["text"])
                 events.put(event)
+            # Lala's last real answer (a song, a letter...), for "give me this as a Word file" next time.
+            # Short replies like "Here's your file!" don't replace it.
+            best = max(said, key=len, default="")
+            if len(best) >= 150:
+                state.real["last_answer"] = best
         except Exception as err:  # never leave the user hanging without a message
             log.exception("Mission failed")
             events.put({"type": "error", "text": f"Something went wrong: {err}"})
@@ -354,6 +363,18 @@ def knowledge_delete(name: str) -> dict:
     except KeyError:
         raise HTTPException(404, "No such file in the library.") from None
     return knowledge.status()
+
+
+@app.get("/api/files/{file_id}/{name}")
+def download_file(file_id: str, name: str) -> FileResponse:
+    path = documents.FILES_DIR / file_id / name
+    if not documents.ID_RE.match(file_id) or "/" in name or "\\" in name or not path.is_file():
+        raise HTTPException(404, "no such file")
+    types = {"docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+             "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+             "pdf": "application/pdf", "mp4": "video/mp4"}
+    return FileResponse(path, media_type=types.get(path.suffix[1:], "application/octet-stream"), filename=name,
+                        content_disposition_type="inline" if path.suffix in (".pdf", ".mp4") else "attachment")
 
 
 @app.get("/api/images/{name}")

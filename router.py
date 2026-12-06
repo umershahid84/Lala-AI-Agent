@@ -44,7 +44,7 @@ WIKI_CHARS, WEB_CHARS, FILE_CHARS = 1300, 1100, 1100
 def intents(text: str, groups: set[str]) -> set[str]:
     """Which lookups this message needs, on top of the tool groups found by agent.local_groups."""
     out = set()
-    personal = bool(groups & {"math", "image", "memory"})
+    personal = bool(groups & {"math", "image", "memory", "file"})
     if WEB_RX.search(text):
         out.add("web")
     if WIKI_RX.search(text) and not personal and "map" not in groups:
