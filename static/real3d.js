@@ -173,13 +173,18 @@ function start() {
   function addLayers() {
     if (map.getLayer(layer.id)) return;
     const night = api.theme?.() !== "day";
-    map.addSource("lala-lamps", { type: "geojson", data: lampData });
-    map.addLayer({ id: "lala-lamp-glow", type: "circle", source: "lala-lamps", minzoom: 14,
-      layout: { visibility: night ? "visible" : "none" },
-      paint: { "circle-color": "#ffc66e", "circle-blur": 1, "circle-opacity": 0.24,
-        "circle-radius": ["interpolate", ["exponential", 2], ["zoom"], 14, 2, 17, 15, 19, 55] } },
-      map.getLayer("lala-buildings") ? "lala-buildings" : undefined);
-    map.addLayer(layer);
+    try {
+      if (!map.getSource("lala-lamps")) map.addSource("lala-lamps", { type: "geojson", data: lampData });
+      if (!map.getLayer("lala-lamp-glow")) map.addLayer({ id: "lala-lamp-glow", type: "circle", source: "lala-lamps", minzoom: 14,
+        layout: { visibility: night ? "visible" : "none" },
+        paint: { "circle-color": "#ffc66e", "circle-blur": 1, "circle-opacity": 0.24,
+          "circle-radius": ["interpolate", ["exponential", 2], ["zoom"], 14, 2, 17, 15, 19, 55] } },
+        map.getLayer("lala-buildings") ? "lala-buildings" : undefined);
+      map.addLayer(layer);
+    } catch {
+      // the map was still switching between its day and night style: try again once it has settled
+      map.once("idle", addLayers);
+    }
   }
   addLayers();
   window.addEventListener("realmap-style", addLayers);

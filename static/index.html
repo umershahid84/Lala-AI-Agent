@@ -31,8 +31,8 @@
           <option value="xhigh">🚀 Max focus</option>
         </select>
       </label>
-      <label class="toggle" title="Let the agent search the web">
-        <input type="checkbox" id="web" checked> 🌐 Internet
+      <label class="toggle" title="Allow internet. Off: Lala doesn't go online at all (no web search, Claude brain, real map lookups, online pictures or live market data). Offline Wikipedia, your files and the free local brain still work.">
+        <input type="checkbox" id="web" checked> 🌐 Allow internet
       </label>
       <button id="reset" class="ghost" title="New conversation (keeps XP and badges)">↺ New chat</button>
     </div>
@@ -95,6 +95,7 @@
           accept=".txt,.md,.markdown,.csv,.tsv,.json,.jsonl,.log,.html,.htm,.xml,.rst,.yaml,.yml,.docx,.pptx,.xlsx,.pdf">
         <div id="library" class="library"><p class="empty">No files yet.</p></div>
         <p id="lib-tip" class="muted lib-tip hidden"></p>
+        <p id="wiki-status" class="muted lib-tip"></p>
         <h3>🗺️ Quest log</h3>
         <ol id="plan" class="plan"><li class="empty">No active quest.</li></ol>
         <h3>📒 Notepad</h3>

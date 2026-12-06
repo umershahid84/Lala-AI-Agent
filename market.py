@@ -188,6 +188,9 @@ class RobinhoodMarket:
     def call(self, tool: str, **args: Any) -> Any:
         if tool not in ALLOWED_TOOLS:  # hard safety stop: never place real orders
             raise MarketError(f"Tool '{tool}' is not allowed: Lala only reads market data.")
+        import netguard  # (imported here: netguard itself imports DATA_DIR from this module)
+        if not netguard.allowed():
+            raise MarketError(netguard.off_message("get live market data"))
         try:
             return asyncio.run(self._acall(tool, {k: v for k, v in args.items() if v is not None}))
         except MarketError:

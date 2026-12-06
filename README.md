@@ -167,6 +167,48 @@ in the chat with a **⬇️ Download** link (pictures are also kept in `data/ima
 - Lala won't make sexual images, pictures of real private people, or fakes meant to fool people.
   Picture models can't reliably write exact text.
 
+## 📖 Offline Wikipedia, 🔎 free web search and the 🌐 internet switch
+
+**Offline Wikipedia.** Lala can look things up in a copy of Wikipedia stored on your PC, with no internet
+needed. It uses free [Kiwix](https://kiwix.org) files (`.zim`):
+
+1. Pick a file from **https://download.kiwix.org/zim/wikipedia/** (new versions come out every few months, so the
+   date in the name changes; choose the newest of the kind you want):
+
+   | File (English) | Size | What's in it |
+   |---|---|---|
+   | `wikipedia_en_top_mini_….zim` | ~0.3 GB | the most-read articles, opening sections only: a quick start |
+   | `wikipedia_en_top_nopic_….zim` | ~2.6 GB | the most-read articles, full text |
+   | `wikipedia_en_all_mini_….zim` | ~13 GB | every article, opening sections only |
+   | `wikipedia_en_all_nopic_….zim` | ~49 GB | every article, full text (best, if you have the disk space) |
+
+   You don't need the `maxi` files: they add pictures, which Lala doesn't use. Each file has a `.torrent`
+   link next to it, which is handy for the big ones.
+2. Put the file in the `data\wikipedia\` folder of the project (create the folder), e.g.
+   `C:\Users\Admin\Downloads\Lala-AI-Agent\data\wikipedia\wikipedia_en_top_nopic_2026-09.zim`. With several files
+   there, Lala uses the biggest. (Or set `LALA_WIKI_ZIM` to the file's full path.)
+3. `pip install -r requirements.txt` (adds `libzim`, which reads the file), then restart Lala.
+   **📚 Lala's library** then shows "📖 Offline Wikipedia: ready".
+
+**Free web search.** With the internet allowed, the free local brain searches the web through
+[DuckDuckGo](https://duckduckgo.com) (no account or key, via the `ddgs` package) and can read the pages it
+finds. The Claude brain keeps its own built-in web search. DuckDuckGo sometimes turns away a burst of searches;
+Lala then says he couldn't check the web instead of guessing.
+
+**The router (free brain).** Small local models often guess instead of searching. So before the free brain
+answers, code looks at your message and does the obvious lookups itself: encyclopedic questions ("who invented
+the telephone?") → offline Wikipedia; current things ("latest news", "weather today", "who won") → web search;
+questions your files can answer → your library; maps, pictures, maths and memory → those tools are switched on.
+The results go into his prompt with their sources and show in the chat as tool steps. It adds only a few hundred
+words, so answers stay quick.
+
+**🌐 Allow internet** (top of the page) is the master switch, saved across restarts. When it's **off**, Lala
+doesn't go online at all: no web search, no Claude brain (it runs online, so the app switches you to the free
+local brain), no real places, routes or prices, no online pictures and no live market data. When you ask for
+something that needs the internet he says so (and that you can tick the box) and helps as well as he can
+offline: the free local brain, offline Wikipedia, your files, his memory and Lalaville all keep working. (The
+browser itself still loads the map pictures and page libraries it was already showing.)
+
 ## 🌍 Real maps (OpenStreetMap)
 
 The big map shows **your real neighbourhood in 3D**: a tilted map ([MapLibre](https://maplibre.org)
@@ -286,6 +328,10 @@ browser ──POST /api/mission──▶ app.py ──▶ agent.run_mission()
 * `memory.py` — long-term memory (facts and feedback lessons per person, shared trading lessons), ratings and the training log.
 * `export_training.py` — turns rated conversations into a fine-tuning dataset.
 * `knowledge.py` — Lala's library: reads your files in `data/knowledge/`, keeps the index up to date, keyword + meaning search, and the `search_my_files` / `read_my_file` / `list_my_files` tools.
+* `wiki.py` — offline Wikipedia (Kiwix `.zim` files via `libzim`): search and article reading tools.
+* `websearch.py` — free DuckDuckGo web search and web page reading (`search_web`, `read_web_page`).
+* `router.py` — picks and runs the right lookups (Wikipedia, web, your files) before the free brain answers.
+* `netguard.py` — the 🌐 Allow internet switch that every online feature checks.
 * `images.py` — picture making (`create_image`): local Stable Diffusion or the free Pollinations service.
 * `realworld.py` — real places, routes and shop prices (OpenStreetMap, OSRM, Open Prices) and Lala's real-map tools.
 * `city.py` — Lalaville: places, products, daily prices, route finding, directions, and Lala's town tools.

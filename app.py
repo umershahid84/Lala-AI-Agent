@@ -23,6 +23,8 @@ from pydantic import BaseModel, Field
 
 import images
 import knowledge
+import netguard
+import wiki
 import local_brain
 import profiles
 from agent import PERSONALITIES, AgentState, run_mission
@@ -313,7 +315,23 @@ def brains() -> dict:
 # Lala's library (your own files) and the pictures he makes
 @app.get("/api/knowledge")
 def knowledge_status() -> dict:
-    return {**knowledge.status(), "images": images.status()}
+    return {**knowledge.status(), "images": images.status(), "wiki": wiki.status(), "internet": netguard.allowed()}
+
+
+# ---------------------------------------------------------------------------
+# 🌐 Allow internet: one switch for everything Lala does online (netguard.py)
+class InternetSetting(BaseModel):
+    allowed: bool
+
+
+@app.get("/api/settings/internet")
+def get_internet() -> dict:
+    return {"allowed": netguard.allowed()}
+
+
+@app.post("/api/settings/internet")
+def set_internet(req: InternetSetting) -> dict:
+    return {"allowed": netguard.set_allowed(req.allowed)}
 
 
 @app.post("/api/knowledge/upload")

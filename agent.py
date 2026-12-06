@@ -26,6 +26,9 @@ import profiles
 from memory import make_memory_tools, person_memory, shared_memory
 import images
 import knowledge
+import netguard
+import router
+import wiki
 
 MODEL = "claude-opus-5-5"
 MAX_STEPS = 12  # the agent's "energy": max model turns per mission
@@ -398,8 +401,17 @@ LOCAL_ROUTES = {
 }
 
 
+OFFLINE = """
+## The internet is switched off
+The user has switched the internet off. You can't search the web or look up real places, routes, prices or
+live market data. When a request needs any of that, say so in one short sentence (they can tick 🌐 Allow
+internet) and help as well as you can offline. Offline Wikipedia, the user's files and your memory still work.
+""".strip()
+
+
 def local_groups(state: "AgentState", text: str) -> set[str]:
     groups = {g for g, rx in LOCAL_ROUTES.items() if rx.search(text)}
+    groups |= router.intents(text, groups)          # "web" / "wiki"
     sticky = set(state.real.get("local_groups", []))
     state.real["local_groups"] = sorted(groups)
     return groups | sticky
@@ -425,19 +437,27 @@ def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: 
     Lala also gets the map tools, his memory and, when a paper account is given, the trading tools.
     """
     lean = brain == "local"
+    online = netguard.allowed()
+    if not lean and not online:
+        yield {"type": "error", "text": "The internet is switched off, and the Claude brain runs online. Switch "
+                                        "Brain to 🏠 Free local, or tick 🌐 Allow internet."}
+        return
     persona = PERSONALITIES[state.personality]
+    asked = user_text
     groups = local_groups(state, user_text) if lean else set()
     use = (lambda g: not lean or g in groups)
     tools: list[Any] = [t for t in make_tools(state) if not lean or (t.name in LEAN_KEEP and use("math"))]
     system = f"{persona['style']}\n\n{LOCAL_INSTRUCTIONS if lean else SHARED_INSTRUCTIONS}"
     notes: list[str] = []
+    library = ""
+    lookups: list[dict[str, Any]] = []
     mem, shared = person_memory(state.player_id), shared_memory()
     is_lala = state.personality == "lala"
     with_trading = is_lala and account is not None and (trade_session or not lean or TRADING_WORDS.search(user_text))
     if is_lala:
         notes, state.city.notes = state.city.notes, []
         if world == "real":
-            if use("map"):
+            if use("map") and online:            # real places, routes and prices are online services
                 tools += make_real_tools(state, state.emit)
                 system += f"\n\n{REAL_INSTRUCTIONS}"
             where = state.real.get("label")
@@ -451,8 +471,13 @@ def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: 
             tools += make_memory_tools(mem, state.emit, trading=bool(with_trading), shared=shared)
             if state.player_id:
                 tools.append(make_name_tool(state))
-        if images.backend() != "off" and use("image"):
+        if images.backend() != "off" and use("image") and (online or images.local_running()):
             tools += images.make_image_tools(state.emit)
+        if wiki.status()["available"] and (use("wiki") or use("web")):
+            tools += wiki.make_wiki_tools(state.emit)
+        if lean and online and use("web"):          # free web search for the local brain (Claude has its own)
+            import websearch
+            tools += websearch.make_web_tools(state.emit)
         library = knowledge.prompt_block()
         if library:
             # the local brain always gets the search tool (any question might be in the files), the rest on demand
@@ -460,6 +485,11 @@ def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: 
             tools += lib_tools if use("files") else [t for t in lib_tools if t.name == "search_my_files"]
             system += f"\n\n{library}"
         user_text = "".join(f"[{n}]\n" for n in notes) + f"{where}\n{user_text}"
+        if lean:
+            # the router: do the obvious lookups now, so the small model answers from facts instead of guessing
+            context, lookups, _ = router.prefetch(asked, groups, bool(library))
+            if context:
+                user_text = f"{context}\n\n[The user's message:]\n{user_text}"
     if with_trading:
         from trading import TRADING_INSTRUCTIONS, make_trading_tools, now_et
 
@@ -477,12 +507,15 @@ def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: 
                    "encouragement, now and then), not in every sentence.")
     if is_lala and mem.prompt_block():
         system += f"\n\n{mem.prompt_block()}"
-    if web and not lean:
+    if not online:
+        system += f"\n\n{OFFLINE}"
+    elif not lean:
         tools.append({"type": "web_search_20260209", "name": "web_search", "max_uses": 5})
 
     state.missions += 1
     trace: list[dict[str, Any]] = []
     yield {"type": "start", "max_steps": MAX_STEPS}
+    yield from lookups   # the router's lookups, shown as tool steps
 
     if lean:
         from local_brain import LocalBrainError, current_model, run_local
