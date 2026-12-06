@@ -95,10 +95,13 @@ def backend() -> str:
 
 
 def _local(prompt: str, w: int, h: int, negative: str = NEGATIVE) -> bytes:
-    # SDXL-sized pictures are slow on small cards; SD 1.5 models also do best near 512-768
-    scale = 768 / max(w, h) if os.environ.get("LALA_SD_SMALL") == "1" else 1
+    # Full-size pictures are slow on small cards and on computers without one: LALA_SD_SMALL=1 makes them
+    # 512 pixels on the long side (what SD 1.5 models are made for). Fast "LCM" / "turbo" / "hyper" models
+    # want few steps and a low CFG, e.g. LALA_SD_STEPS=6 and LALA_SD_CFG=1.5.
+    scale = 512 / max(w, h) if os.environ.get("LALA_SD_SMALL") == "1" else 1
     body = {"prompt": prompt, "negative_prompt": negative, "steps": int(os.environ.get("LALA_SD_STEPS", "25")),
-            "width": int(w * scale) // 64 * 64, "height": int(h * scale) // 64 * 64, "cfg_scale": 6}
+            "width": int(w * scale) // 64 * 64, "height": int(h * scale) // 64 * 64,
+            "cfg_scale": float(os.environ.get("LALA_SD_CFG", "6"))}
     try:
         r = httpx.post(f"{SD_URL}/sdapi/v1/txt2img", json=body, timeout=httpx.Timeout(600, connect=3))
         r.raise_for_status()
