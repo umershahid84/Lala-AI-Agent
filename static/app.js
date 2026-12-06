@@ -436,6 +436,25 @@ function showDice(ev) {
 }
 
 // ---------------------------------------------------------------- brains, feedback & memory
+// 🌐 Allow internet: saved on the server, so it covers everything Lala does online
+async function loadInternet() {
+  try { $("web").checked = (await (await fetch("/api/settings/internet")).json()).allowed; } catch {}
+}
+$("web").addEventListener("change", async () => {
+  const allowed = $("web").checked;
+  try {
+    await fetch("/api/settings/internet", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ allowed }) });
+  } catch { toast("⚠️ Couldn't save the internet setting"); return; }
+  if (!allowed && $("brain").value === "claude") {
+    $("brain").value = "local";
+    window.deskSaveSettings?.();
+    toast("🔌 Internet off: switched to the free local brain (the Claude brain runs online)");
+  } else toast(allowed ? "🌐 Internet on" : "🔌 Internet off: Lala won't go online");
+  window.library?.refresh();
+});
+loadInternet();
+
 async function checkBrains() {
   try {
     const b = await (await fetch("/api/brains")).json();

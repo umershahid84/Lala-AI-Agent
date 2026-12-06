@@ -24,6 +24,8 @@ from typing import Any
 from urllib.parse import quote
 
 import httpx
+
+import netguard
 from anthropic import beta_tool
 from anthropic.lib.tools import ToolError
 
@@ -54,6 +56,8 @@ class GeoError(Exception):
 
 
 def _get(url: str, params: dict | None = None, nominatim: bool = False) -> Any:
+    if not netguard.allowed():
+        raise GeoError(netguard.off_message("look up real places, routes or prices"))
     key = (url, tuple(sorted((params or {}).items())))
     if key in _cache:
         return _cache[key]

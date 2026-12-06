@@ -42,6 +42,13 @@
       tip.textContent = `🧠 Smart search on (${st.embed_model}).`;
       tip.classList.remove("hidden");
     } else tip.classList.add("hidden");
+    const w = st.wiki || {}, ws = $("wiki-status");
+    if (ws) {
+      ws.innerHTML = w.available
+        ? `📖 Offline Wikipedia: <b>ready</b> (${Number(w.articles).toLocaleString()} articles, ${esc(w.file)})`
+        : `📖 Offline Wikipedia: not set up${w.error ? " (" + esc(w.error) + ")" : ""}. Put a Kiwix Wikipedia <code>.zim</code> file in <code>data/wikipedia/</code>; see the README.`;
+      ws.innerHTML += st.internet === false ? "<br>🔌 Internet is off: only offline sources are used." : "";
+    }
   }
 
   async function upload(files) {

@@ -31,6 +31,7 @@ import httpx
 from anthropic import beta_tool
 
 from market import DATA_DIR
+import netguard
 
 log = logging.getLogger("agent-lala")
 IMAGES_DIR = DATA_DIR / "images"
@@ -128,6 +129,9 @@ def _fetch(url: str, headers: dict, model: str) -> bytes:
 
 
 def _online(prompt: str, w: int, h: int) -> bytes:
+    if not netguard.allowed():
+        raise ImageError(netguard.off_message("make pictures online") + " (A Stable Diffusion running on this "
+                         "PC still works offline.)")
     text = quote(f"{prompt[:850]}, {QUALITY}")
     seed = random.randint(1, 10**9)
     if not POLLINATIONS_KEY:
