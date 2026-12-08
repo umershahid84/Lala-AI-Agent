@@ -17,12 +17,26 @@ Built with the official [Anthropic Python SDK](https://github.com/anthropics/ant
 
 ## Quick start
 
+**Windows (PowerShell):** see [🪟 Windows: step by step](#-windows-step-by-step) below for the full walkthrough.
+
+```powershell
+git clone https://github.com/umershahid84/Lala-AI-Agent.git
+cd Lala-AI-Agent
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+$env:ANTHROPIC_API_KEY = "sk-ant-..."     # optional: only for the Claude brain
+python app.py
+```
+
+**macOS / Linux:**
+
 ```bash
 git clone https://github.com/umershahid84/Lala-AI-Agent.git
 cd Lala-AI-Agent
-python -m venv .venv && source .venv/bin/activate    # Windows: .venv\Scripts\activate
+python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-export ANTHROPIC_API_KEY=sk-ant-...                  # Windows: set ANTHROPIC_API_KEY=...
+export ANTHROPIC_API_KEY=sk-ant-...      # optional: only for the Claude brain
 python app.py
 ```
 
@@ -30,6 +44,111 @@ Open <http://localhost:8000> and launch a mission, or open **📈 Lala's trading
 
 Without Robinhood configured, the trading desk uses a clearly labelled **simulated market**,
 so you can try everything right away.
+
+## 🪟 Windows: step by step
+
+All commands below are for **PowerShell** (Start menu → type `PowerShell` → **Windows PowerShell**).
+
+### 1. Install once
+
+1. **Python 3.11 or newer** from [python.org/downloads](https://www.python.org/downloads/). In the installer, tick
+   **"Add python.exe to PATH"**. (Offline Wikipedia needs 3.11+. Check with `py --version`.)
+2. **Git for Windows** from [git-scm.com](https://git-scm.com/download/win) (the default options are fine).
+3. **Ollama** from [ollama.com/download](https://ollama.com/download), for the free local brain, then pull a model,
+   e.g. `ollama pull qwen3.5:4b` (see [🧠 Two brains](#-two-brains-and-a-lala-who-keeps-learning)).
+
+### 2. Get Lala and set him up (once)
+
+```powershell
+cd $HOME\Downloads
+git clone https://github.com/umershahid84/Lala-AI-Agent.git
+cd Lala-AI-Agent
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
+If `Activate.ps1` says *"running scripts is disabled on this system"*, allow scripts for your own user once, then
+try again:
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```
+
+When the virtual environment is on, the prompt starts with `(.venv)`. Leave it with `deactivate`.
+
+### 3. Start Lala (every time)
+
+```powershell
+cd $HOME\Downloads\Lala-AI-Agent
+.\.venv\Scripts\Activate.ps1
+python app.py
+```
+
+Then open <http://localhost:8000>. Stop him with **Ctrl + C** in that window.
+
+### 4. Update to the newest version
+
+```powershell
+cd $HOME\Downloads\Lala-AI-Agent
+.\.venv\Scripts\Activate.ps1
+git pull
+pip install -r requirements.txt
+python app.py
+```
+
+Run `pip install -r requirements.txt` after every update: new features sometimes need a new package.
+
+### 5. Settings (environment variables)
+
+Lala's settings are environment variables. In PowerShell there are two ways to set one:
+
+| How | Lasts | Example |
+|---|---|---|
+| `$env:NAME = "value"` | only this PowerShell window, until you close it | `$env:LALA_LOCAL_MODEL = "lala"` |
+| `setx NAME "value"` | permanently, for **new** windows (close this one and open a new one afterwards) | `setx LALA_LOCAL_MODEL "lala"` |
+
+Check one with `echo $env:NAME`. Remove a permanent one with
+`[Environment]::SetEnvironmentVariable("NAME", $null, "User")` and open a new window.
+
+| Setting | What it does | Example |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | your Claude API key (only for the ☁️ Claude brain) | `setx ANTHROPIC_API_KEY "sk-ant-..."` |
+| `LALA_LOCAL_MODEL` | the Ollama model the free brain uses (otherwise picked automatically) | `setx LALA_LOCAL_MODEL "lala"` |
+| `POLLINATIONS_API_KEY` | free key for much better online pictures ([🎨 pictures](#-lala-makes-pictures)) | `setx POLLINATIONS_API_KEY "sk_..."` |
+| `LALA_IMAGE_MODEL` | which online picture model to use (default `microsoft/mai-image-2.7`) | `setx LALA_IMAGE_MODEL "zimage"` |
+| `LALA_WIKI_ZIM` | a Wikipedia `.zim` file somewhere else than `data\wikipedia\` | `setx LALA_WIKI_ZIM "D:\Wikipedia\wikipedia_en_all_nopic_2026-06.zim"` |
+| `LALA_UNITS` | `km` for kilometres instead of miles | `setx LALA_UNITS "km"` |
+| `ROBINHOOD_MCP_URL` | your Robinhood MCP server, for live market prices | `setx ROBINHOOD_MCP_URL "https://..."` |
+
+Keep keys private: never paste them into chats or into the project's files.
+
+### 6. Where things are
+
+All of Lala's own data lives in the project's `data\` folder (never uploaded to GitHub):
+
+| Folder | What's in it |
+|---|---|
+| `data\knowledge\` | your 📚 library files (you can copy files straight in here) |
+| `data\wikipedia\` | the offline Wikipedia `.zim` file |
+| `data\files\` | Word, PDF, PowerPoint and video files Lala made |
+| `data\images\` | pictures Lala made |
+| `data\training\` | conversations and ratings, for fine-tuning |
+
+Open the folder in File Explorer with `explorer data`.
+
+### 7. If something goes wrong
+
+| Problem | Fix |
+|---|---|
+| `python` or `py` opens the Microsoft Store, or "not recognized" | Install Python from python.org with **Add python.exe to PATH** ticked, then open a new PowerShell window |
+| `Activate.ps1 cannot be loaded … running scripts is disabled` | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, then activate again |
+| `ModuleNotFoundError: No module named …` | The virtual environment isn't on, or packages are missing: `.\.venv\Scripts\Activate.ps1`, then `pip install -r requirements.txt` |
+| `pip install` fails on `libzim` | Your Python is older than 3.11: install a newer Python, delete the `.venv` folder and redo step 2 |
+| A setting made with `setx` isn't picked up | `setx` only affects **new** windows: close PowerShell, open a new one, start Lala again |
+| `error while attempting to bind on address … 8000` | Lala is already running in another window: stop that one (Ctrl + C) or close it |
+| The 🏠 Free local brain says Ollama isn't running | Start **Ollama** from the Start menu (its llama icon appears by the clock) |
+| Lala answers very slowly | Run `ollama ps` while he answers: "100% CPU" means no graphics card is used; try a smaller model (`ollama pull qwen3.5:4b`) |
 
 ## 🧢 Lala in 3D (left panel)
 
@@ -101,7 +220,9 @@ loaded for an hour, gets a short instruction set and only the tools each message
 no map, picture or trading tools, about 700 tokens instead of 2,600; "find a pharmacy" switches the map tools on,
 "draw…" the picture tool, and they stay on for your next message so follow-ups like "yes, let's go" work), and the model is pre-loaded when the app starts. If Ollama reports the model is running on the CPU, Lala automatically switches to a small installed model
 (`qwen3.5:4b`, `llama3.2:3b`, …) and says so in the terminal; `ollama pull qwen3.5:4b` gives the best small one.
-Set `LALA_LOCAL_MODEL` to force a specific model. For speed and quality together, use the Claude brain. Web search is only available with the Claude brain.
+Set `LALA_LOCAL_MODEL` to force a specific model (Windows: `setx LALA_LOCAL_MODEL "qwen3.5:4b"`, then open a new
+PowerShell window). For speed and quality together, use the Claude brain. Both brains can search the web: Claude
+with its own search, the free brain with DuckDuckGo (see [🔎 free web search](#-offline-wikipedia--free-web-search-and-the--internet-switch)).
 
 **How Lala keeps getting better (with either brain):**
 - **👍 / 👎 on every answer.** Tap 👎 and type what he should do differently ("always tell me the walking
@@ -114,15 +235,23 @@ Set `LALA_LOCAL_MODEL` to force a specific model. For speed and quality together
   It's added to his instructions before every conversation.
 
 **Real fine-tuning (optional, later).** Every conversation and your rating is saved in
-`data/training/`. Once you have a few hundred 👍 conversations:
-```bash
-python export_training.py          # 👍 conversations -> data/training/finetune.jsonl
+`data\training\`. Once you have a few hundred 👍 conversations:
+```powershell
+python export_training.py          # 👍 conversations -> data\training\finetune.jsonl
 ```
 That file is in the standard chat format (messages with tool calls, plus tool schemas). You can
 fine-tune an open model such as Qwen3 on it with a LoRA tool like [Unsloth](https://github.com/unslothai/unsloth)
 (their free Google Colab notebooks work if you don't have a strong graphics card), export it as GGUF,
-and load it into Ollama with a Modelfile (`FROM ./lala.gguf`, then `ollama create lala -f Modelfile`).
-Set `LALA_LOCAL_MODEL=lala`, and the free brain is now your own trained Lala.
+and load it into Ollama. On Windows, put the `.gguf` file in a folder such as the project's `lala-model\`
+(Git ignores it), then in PowerShell:
+```powershell
+cd lala-model
+Set-Content -Path Modelfile -Value "FROM ./lala.Q4_K_M.gguf"
+ollama create lala -f Modelfile
+setx LALA_LOCAL_MODEL "lala"
+```
+Open a new PowerShell window and start Lala: the free brain is now your own trained Lala. To switch back, remove
+the setting (`[Environment]::SetEnvironmentVariable("LALA_LOCAL_MODEL", $null, "User")`) and open a new window.
 
 ## 📚 Lala's library: teach him with your own files
 
@@ -132,7 +261,7 @@ a new file counts as soon as it shows ✅ in the panel.
 
 - **Add files** any of these ways: the **📎** button next to the chat box, **＋ Add files** in
   **📚 Lala's library** (left panel), dragging files anywhere onto the page, or copying them straight into the
-  `data/knowledge/` folder (sub-folders are fine). Lala checks the folder every few seconds, so new, changed
+  `data\knowledge\` folder (sub-folders are fine). Lala checks the folder every few seconds, so new, changed
   and deleted files are picked up automatically, which is handy for a big batch or a folder you keep updating.
 - **File types:** PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), text, Markdown, CSV/TSV, JSON,
   HTML, XML, YAML. Up to 50 MB each. Scanned PDFs (pictures of pages) have no text to read.
@@ -148,15 +277,15 @@ a new file counts as soon as it shows ✅ in the panel.
 ## 🎨 Lala makes pictures
 
 Ask "draw me a cat astronaut in watercolour" or "make a wide sunset wallpaper" and the picture shows up
-in the chat with a **⬇️ Download** link (pictures are also kept in `data/images/`).
+in the chat with a **⬇️ Download** link (pictures are also kept in `data\images\`).
 
 - **Online (default):** pictures are made by [Pollinations](https://pollinations.ai), and your picture
   description is sent to their service. With no account it uses their basic free model: fine for
   cartoons and scenery, but faces come out soft and it's often busy (Lala retries three times).
   **For much better pictures**, especially people, make a free account at
   [enter.pollinations.ai](https://enter.pollinations.ai), create an API key, and set it before starting Lala:
-  `$env:POLLINATIONS_API_KEY = "your-key"` (Windows PowerShell; `setx POLLINATIONS_API_KEY "your-key"` keeps it
-  for new windows). Lala then uses Microsoft's MAI-Image 2.7 model, made for realistic photos and clear faces (if it's busy or
+  `setx POLLINATIONS_API_KEY "your-key"` (Windows PowerShell; then open a new PowerShell window), or
+  `export POLLINATIONS_API_KEY=your-key` on macOS / Linux. Lala then uses Microsoft's MAI-Image 2.7 model, made for realistic photos and clear faces (if it's busy or
   down he falls back to Z-Image Turbo, then FLUX; `LALA_IMAGE_MODEL` picks another). Keep the key
   private and never put it in the project's files.
 - **Free, private, on your PC:** if you have a graphics card, install
@@ -182,13 +311,21 @@ needed. It uses free [Kiwix](https://kiwix.org) files (`.zim`):
    | `wikipedia_en_all_mini_….zim` | ~13 GB | every article, opening sections only |
    | `wikipedia_en_all_nopic_….zim` | ~49 GB | every article, full text (best, if you have the disk space) |
 
-   You don't need the `maxi` files: they add pictures, which Lala doesn't use. Each file has a `.torrent`
+   The `maxi` files (e.g. `wikipedia_en_all_maxi_….zim`, ~119 GB) work too: they're the same articles plus
+   pictures, which Lala doesn't use, so a `nopic` file saves a lot of disk space. Each file has a `.torrent`
    link next to it, which is handy for the big ones.
 2. Put the file in the `data\wikipedia\` folder of the project (create the folder), e.g.
    `C:\Users\Admin\Downloads\Lala-AI-Agent\data\wikipedia\wikipedia_en_top_nopic_2026-09.zim`. With several files
    there, Lala uses the biggest. (Or set `LALA_WIKI_ZIM` to the file's full path.)
-3. `pip install -r requirements.txt` (adds `libzim`, which reads the file), then restart Lala.
-   **📚 Lala's library** then shows "📖 Offline Wikipedia: ready".
+3. Install the reader and restart Lala (Windows PowerShell, in the project folder):
+   ```powershell
+   .\.venv\Scripts\Activate.ps1
+   pip install -r requirements.txt     # adds libzim, which reads the file (needs Python 3.11+)
+   python app.py
+   ```
+   **📚 Lala's library** then shows "📖 Offline Wikipedia: ready". Make sure the download finished first: the
+   name must end in `.zim` (not `.crdownload` or `.part`). The first search after starting can take a few
+   seconds with a very big file, then it's quick.
 
 **Free web search.** With the internet allowed, the free local brain searches the web through
 [DuckDuckGo](https://duckduckgo.com) (no account or key, via the `ddgs` package) and can read the pages it
@@ -225,7 +362,7 @@ straight in the browser). Everything is made on your own PC with free libraries,
 - **Reuse an answer:** ask for a song, a letter or a plan, then say *"give me this in a properly formatted Word
   file"*. Lala puts his previous answer in the file exactly as written, without typing it all again (quick with
   the free local brain).
-- Files are kept in `data/files/`.
+- Files are kept in `data\files\`.
 
 ## 🌍 Real maps (OpenStreetMap)
 
@@ -253,8 +390,8 @@ fingers) to tilt and turn, scroll to zoom. Switch to **🎮 Lalaville** any time
 
 Data: places and addresses from [Nominatim](https://nominatim.org), routes from [OSRM](https://project-osrm.org),
 map © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. These are free community
-services; Lala keeps to their fair-use limits (about one search per second). Distances are in miles; set
-`LALA_UNITS=km` for kilometres.
+services; Lala keeps to their fair-use limits (about one search per second). Distances are in miles; for
+kilometres run `setx LALA_UNITS "km"` (Windows) or `export LALA_UNITS=km` (macOS / Linux).
 
 ## 🏙️ Lalaville (3D)
 
@@ -282,7 +419,7 @@ from simple shapes in code. Without WebGL the app falls back to the flat 2D town
 Lalaville's stores and prices are simulated, so they aren't real-world prices. They all live in `city.py`
 (`PLACES`, `PRODUCTS`, `price_for()`), so they could be swapped for real data later (your location,
 a grocery-price API, real maps) without changing the tools or the UI. For real-world questions Lala
-uses web search (the 🌐 Internet switch, on by default).
+uses the real map and web search (with 🌐 Allow internet on).
 
 ## 📈 Lala's paper trading account
 
@@ -296,19 +433,23 @@ uses web search (the 🌐 Internet switch, on by default).
 | **Auto-trading** | Toggle it on the desk: Lala runs a session on his own every 30 min / hour / 2 hours / day while the market is open. Off by default because each session costs a few Claude API calls |
 | **Trade now** | "Let Lala trade now" runs a session you can watch live in the chat |
 
-Everything is saved in `data/lala_ledger.json` (git-ignored), so it survives restarts.
+Everything is saved in `data\lala_ledger.json` (git-ignored), so it survives restarts.
 
 ### Connecting your Robinhood MCP (live prices)
 
-```bash
-export ROBINHOOD_MCP_URL=https://...your Robinhood MCP server URL...
-# optional: export ROBINHOOD_MCP_TOKEN=...   (if you have a bearer token)
+Windows (PowerShell):
+
+```powershell
+$env:ROBINHOOD_MCP_URL = "https://...your Robinhood MCP server URL..."
+# optional: $env:ROBINHOOD_MCP_TOKEN = "..."   (if you have a bearer token)
 python market.py      # one-time check: opens the Robinhood login in your browser, then prints quotes
 python app.py
 ```
 
+(Use `setx` instead of `$env:` to keep it for new windows.) macOS / Linux: `export ROBINHOOD_MCP_URL=https://...`.
+
 Without a token, the app logs in with OAuth: it opens Robinhood's login page and catches the
-redirect on `http://localhost:8765/callback`, then keeps the tokens in `data/robinhood_oauth.json`.
+redirect on `http://localhost:8765/callback`, then keeps the tokens in `data\robinhood_oauth.json`.
 (A connector you linked in claude.ai belongs to claude.ai, so this app logs in separately.)
 
 > **🔒 Paper trading only — no real orders, ever.** `market.py` can call only Robinhood's read-only
@@ -323,7 +464,7 @@ redirect on `http://localhost:8765/callback`, then keeps the tokens in `data/rob
 |---|---|
 | **Buddy** | Lala (assistant + trader), or for fun: Bolt the robot, Captain Byte the pirate, Merlin.exe the wizard, Professor Hoot the owl |
 | **Brain power** | How hard the agent thinks (`effort`: quick → max focus) |
-| **🌐 Internet** | Lets the agent use Claude's web search tool |
+| **🌐 Allow internet** | The master switch: off means Lala doesn't go online at all (see [the internet switch](#-offline-wikipedia--free-web-search-and-the--internet-switch)) |
 | **⚡ Energy** | Max 12 agent steps per mission; it gets sleepy when it runs out |
 | **⭐ XP / levels / 🏅 badges** | Earned when the agent completes quest steps or awards you a badge |
 | **💭 Thought bubbles** | Tap to peek at a summary of the agent's reasoning |
@@ -384,7 +525,8 @@ Optionally add an icon for it in `TOOL_ICONS` in `static/app.js`.
 
 ## Notes
 
-* Costs: each mission makes a few Claude API calls (more with web search or higher brain power).
+* Costs: with the Claude brain, each mission makes a few Claude API calls (more with web search or higher brain
+  power). The free local brain costs nothing.
 * Chat state (XP, badges, conversation) lives in memory; the trading account is saved to disk.
 * Market holidays aren't special-cased: on a holiday Lala just sees stale prices.
 * Keep the server running for auto-trading: it only trades while `python app.py` is up.
