@@ -119,12 +119,12 @@ def prefetch(text: str, groups: set[str], library: bool) -> tuple[str, list[dict
     if not online and "map" in groups:
         notes.append("Real places, prices and directions need the internet, which the user has switched off. Say so "
                      "briefly (they can tick 🌐 Allow internet) instead of guessing.")
-    if not online and "image" in groups:
+    if "image" in groups and not netguard.pictures_allowed():
         import images
         if not images.local_running():
-            notes.append("Making pictures needs the internet here (no local Stable Diffusion is running), and the "
-                         "user has switched it off. Say so in one or two sentences (they can tick 🌐 Allow internet) "
-                         "and don't make anything up instead.")
+            notes.append("Making pictures needs the online picture service here (no local Stable Diffusion is "
+                         "running), and the user has switched 🎨 Online pictures off. Say so in one or two sentences "
+                         "(they can tick 🎨 Online pictures) and don't make anything up instead.")
 
     if not parts and not notes:
         return "", events, want

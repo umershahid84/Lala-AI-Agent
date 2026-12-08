@@ -34,8 +34,11 @@
           <option value="xhigh">🚀 Max focus</option>
         </select>
       </label>
-      <label class="toggle" title="Allow internet. Off: Lala doesn't go online at all (no web search, Claude brain, real map lookups, online pictures or live market data). Offline Wikipedia, your files and the free local brain still work.">
+      <label class="toggle" title="Allow internet. Off: Lala doesn't go online (no web search, Claude brain, real map lookups or live market data). Offline Wikipedia, your files and the free local brain still work. Pictures have their own switch.">
         <input type="checkbox" id="web" checked> 🌐 Allow internet
+      </label>
+      <label class="toggle" title="Online pictures (Pollinations). Its own switch: pictures can be made even with 🌐 Allow internet off. A Stable Diffusion on this PC works either way.">
+        <input type="checkbox" id="pics" checked> 🎨 Online pictures
       </label>
       <button id="reset" class="ghost" title="New conversation (keeps XP and badges)">↺ New chat</button>
     </div>

@@ -406,8 +406,8 @@ LOCAL_ROUTES = {
 
 OFFLINE = """
 ## The internet is switched off
-The user has switched the internet off. You can't search the web, make pictures online or look up real places,
-routes, prices or live market data. When a request needs any of that, say so in one short sentence (they can
+The user has switched the internet off. You can't search the web or look up real places, routes, prices or live
+market data. (Pictures have their own switch: if the picture tool is available, you can still make pictures.) When a request needs any of that, say so in one short sentence (they can
 tick 🌐 Allow internet) and help as well as you can offline.
 """.strip()
 # Never pass off general knowledge as a looked-up source.
@@ -481,7 +481,7 @@ def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: 
             tools += make_memory_tools(mem, state.emit, trading=bool(with_trading), shared=shared)
             if state.player_id:
                 tools.append(make_name_tool(state))
-        if images.backend() != "off" and use("image") and (online or images.local_running()):
+        if images.backend() != "off" and use("image") and (netguard.pictures_allowed() or images.local_running()):
             tools += images.make_image_tools(state.emit)
         if use("file"):                            # Word / PDF / PowerPoint / video files, made offline
             tools += documents.make_file_tools(state, state.emit)

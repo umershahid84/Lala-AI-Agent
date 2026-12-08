@@ -351,9 +351,13 @@ questions your files can answer → your library; maps, pictures, maths and memo
 The results go into his prompt with their sources and show in the chat as tool steps. It adds only a few hundred
 words, so answers stay quick.
 
+**🎨 Online pictures** (next to it) is a separate switch just for making pictures online with Pollinations: leave it
+on to keep making pictures while everything else is offline, or untick it to stop online pictures even with the
+internet allowed. (A Stable Diffusion on your own PC works either way.)
+
 **🌐 Allow internet** (top of the page) is the master switch, saved across restarts. When it's **off**, Lala
 doesn't go online at all: no web search, no Claude brain (it runs online, so the app switches you to the free
-local brain), no real places, routes or prices, no online pictures and no live market data. When you ask for
+local brain), no real places, routes or prices and no live market data. When you ask for
 something that needs the internet he says so (and that you can tick the box) and helps as well as he can
 offline: the free local brain, offline Wikipedia, your files, his memory and Lalaville all keep working. (The
 browser itself still loads the map pictures and page libraries it was already showing.)
@@ -482,6 +486,7 @@ redirect on `http://localhost:8765/callback`, then keeps the tokens in `data\rob
 | **Buddy** | Lala (assistant + trader), or for fun: Bolt the robot, Captain Byte the pirate, Merlin.exe the wizard, Professor Hoot the owl |
 | **Brain power** | How hard the agent thinks (`effort`: quick → max focus) |
 | **🗺️ Map / 📈 Trading desk** | Show or hide the map or the trading desk next to the chat (hidden by default, so the chat is wide) |
+| **🎨 Online pictures** | Its own switch for making pictures online (works even with 🌐 Allow internet off) |
 | **🌐 Allow internet** | The master switch: off means Lala doesn't go online at all (see [the internet switch](#-offline-wikipedia--free-web-search-and-the--internet-switch)) |
 | **⚡ Energy** | Max 12 agent steps per mission; it gets sleepy when it runs out |
 | **⭐ XP / levels / 🏅 badges** | Earned when the agent completes quest steps or awards you a badge |

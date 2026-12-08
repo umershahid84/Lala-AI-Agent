@@ -129,8 +129,9 @@ def _fetch(url: str, headers: dict, model: str) -> bytes:
 
 
 def _online(prompt: str, w: int, h: int) -> bytes:
-    if not netguard.allowed():
-        raise ImageError(netguard.off_message("make pictures online") + " (A Stable Diffusion running on this "
+    if not netguard.pictures_allowed():
+        raise ImageError("Online pictures are switched off, so I can't make pictures online. Tick 🎨 Online pictures "
+                         "at the top to turn them on. (A Stable Diffusion running on this "
                          "PC still works offline.)")
     text = quote(f"{prompt[:850]}, {QUALITY}")
     seed = random.randint(1, 10**9)
