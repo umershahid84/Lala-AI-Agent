@@ -164,6 +164,11 @@ pointer, his eyebrows and cheeks move, and his mouth changes shape and moves whe
   stores, points at directions, celebrates badges, good trades and arrivals, dances when you tap 👍, puts a hand
   to his ear while listening, and shrugs when you press Stop. His face also follows the tone of what he says.
 - Click him for a surprise.
+- **Welcome:** when you pick your name, Lala appears big in the middle of the screen, greets you, says what he can
+  do (also listed under him), then shrinks back to his place in the left panel. Click anywhere or **Let's start** to skip.
+- **Voice conversation (🎤 talk mode):** he grows big. While you talk he's in the middle of the screen, face to face,
+  listening; while he answers he moves to the left, still big, with his answer on the right. When talk mode ends he
+  goes back to his normal size. (This needs the 3D Lala; without it the page works as before.)
 - **Sounds:** his moves make little noises: a laugh when he giggles, a *boing* when he jumps, a beat when he
   dances, a whoosh when he spins, a "ta-da" when he celebrates, a "hel-lo" when he waves, and softer sounds
   for nods, shrugs, thumbs-up and more. They're made live by the browser (no sound files, works offline).
