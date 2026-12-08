@@ -213,6 +213,8 @@ moods show through body language and the floating icons rather than a smiling or
   (or press **Esc**, or say **"stop"** / **"end conversation"**). It stops his answer (the model stops
   working too), his voice, and hands-free listening at once. Then just ask the next thing.
 - **🎤 Talk mode (hands-free):** tap the mic, speak, and Lala answers out loud, then listens again.
+  He waits a second after speaking before listening again, and ignores anything that repeats his own words (his
+  voice coming back from the speakers). **Headphones** stop that echo completely.
   Say **"yes" / "let's go"** or **"no" / "cancel"** to answer a trip card, and **"stop listening"** to end.
   Tap the mic while he's talking to interrupt him.
 - **🌍 Languages:** the language menu under Lala: **Auto** (he replies in whatever language you write or speak in) or a
