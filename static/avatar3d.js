@@ -1,15 +1,12 @@
-// Lala's 3D avatar for the left panel: a softly modelled, fully posable Lala (blue hoodie, orange cap with
-// shades resting on it) with an expressive face (round eyes with irises, brows, blush and a live-drawn mouth),
-// moods, gestures, talking/listening/working states, idle life (breathing, blinking, looking at your pointer)
-// and little floating props (thought bubble, ?, !, Zzz, tears, sparkles, notes). An original design, built in
-// code from rounded shapes and lit like a small studio.
+// Lala's 3D avatar for the left panel: a blocky, fully posable Lala (blue hoodie, orange cap with shades
+// resting on it) with an expressive face (eyes, brows, cheeks and a live-drawn mouth), moods, gestures,
+// talking/listening/working states, idle life (breathing, blinking, looking at your pointer) and little
+// floating props (thought bubble, ?, !, Zzz, tears, sparkles, hearts, notes). All original, built from boxes.
 import * as THREE from "three";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
-const C = { hoodie: 0x2f8ff0, hoodieDark: 0x2370c4, pants: 0x243252, cap: 0xff8a1f, capDark: 0xd9700f, skin: 0xd9a27a,
-  skinDark: 0xc48e66, lips: 0xb7705f, hair: 0x2a1c14, shoes: 0xf4f4f4, sole: 0x9aa0ab, shades: 0x111116, eyeWhite: 0xf8f8f6,
-  iris: 0x4a2f1d, pupil: 0x0c0c10, brow: 0x2a1c14, cheek: 0xff8a8a };
+const C = { hoodie: 0x2f9bff, hoodieDark: 0x2378cc, pants: 0x1f2a44, cap: 0xff8c1a, capDark: 0xd9700f, skin: 0xe0ac80,
+  skinDark: 0xc9946a, hair: 0x2b1d14, shoes: 0xf2f2f2, sole: 0x9aa0ab, shades: 0x101014, eyeWhite: 0xffffff, pupil: 0x1a1a22,
+  brow: 0x2b1d14, cheek: 0xff7a8a };
 
 // ------------------------------------------------------------------ moods: face + body targets
 const BASE = {
@@ -125,22 +122,14 @@ class Avatar3D {
     this.renderer = renderer;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
     this.host.append(renderer.domElement);
     this.scene = new THREE.Scene();
-    // soft studio reflections, so rounded surfaces shade naturally (skin, fabric, the cap)
-    try {
-      const pm = new THREE.PMREMGenerator(renderer);
-      this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-      pm.dispose();
-    } catch {}
     this.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 50);
     this.camera.position.set(0, 2.05, 9.4);
     this.camera.lookAt(0, 1.85, 0);
-    this.scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x3a2a4a, 0.7));
-    const key = new THREE.DirectionalLight(0xfff0dd, 1.5); key.position.set(3, 5, 6); this.scene.add(key);
-    const fill = new THREE.DirectionalLight(0xdfe6ff, 0.45); fill.position.set(-4, 2, 5); this.scene.add(fill);
-    const rim = new THREE.DirectionalLight(0x9f7aff, 1.0); rim.position.set(-4, 3, -4); this.scene.add(rim);
+    this.scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x3a2a4a, 1.3));
+    const key = new THREE.DirectionalLight(0xfff0dd, 1.9); key.position.set(3, 5, 6); this.scene.add(key);
+    const rim = new THREE.DirectionalLight(0x9f7aff, 1.2); rim.position.set(-4, 3, -4); this.scene.add(rim);
     this.build();
     new ResizeObserver(() => this.resize()).observe(this.host);
     this.resize();
@@ -167,20 +156,11 @@ class Avatar3D {
   // ---------------------------------------------------------------- model
   build() {
     const mat = (c, e = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, ...e });
-    const fabric = (c) => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.92, sheen: 0.6, sheenRoughness: 0.8, sheenColor: 0xbfd8ff });
-    const M = { hoodie: fabric(C.hoodie), hoodieDark: fabric(C.hoodieDark), pants: fabric(C.pants),
-      cap: mat(C.cap, { roughness: 0.6 }), capDark: mat(C.capDark, { roughness: 0.6 }),
-      skin: new THREE.MeshPhysicalMaterial({ color: C.skin, roughness: 0.55, sheen: 0.35, sheenColor: 0xffc8b0, sheenRoughness: 0.6 }),
-      skinDark: mat(C.skinDark, { roughness: 0.6 }), lips: mat(C.lips, { roughness: 0.5 }), hair: mat(C.hair, { roughness: 0.85 }),
-      shoes: mat(C.shoes, { roughness: 0.5 }), sole: mat(C.sole), shades: mat(C.shades, { roughness: 0.08, metalness: 0.7 }),
-      white: mat(C.eyeWhite, { roughness: 0.18 }), iris: mat(C.iris, { roughness: 0.25 }), pupil: mat(C.pupil, { roughness: 0.15 }),
-      brow: mat(C.brow, { roughness: 0.9 }), string: mat(0xf2f2f2) };
-    const add = (parent, geo, m, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) => {
-      const mesh = new THREE.Mesh(geo, m); mesh.position.set(x, y, z); mesh.scale.set(sx, sy, sz); parent.add(mesh); return mesh;
-    };
-    const sphere = (r, ws = 32, hs = 24) => new THREE.SphereGeometry(r, ws, hs);
-    const capsule = (r, len) => new THREE.CapsuleGeometry(r, len, 8, 20);
-    const rbox = (w, h, d, r) => new RoundedBoxGeometry(w, h, d, 5, r);
+    const box = (w, h, d, m, x = 0, y = 0, z = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); return b; };
+    const M = { hoodie: mat(C.hoodie), hoodieDark: mat(C.hoodieDark), pants: mat(C.pants), cap: mat(C.cap), capDark: mat(C.capDark),
+      skin: mat(C.skin), skinDark: mat(C.skinDark), hair: mat(C.hair), shoes: mat(C.shoes), sole: mat(C.sole),
+      shades: mat(C.shades, { roughness: 0.15, metalness: 0.6 }), white: mat(C.eyeWhite, { roughness: 0.3 }),
+      pupil: mat(C.pupil, { roughness: 0.2 }), brow: mat(C.brow), string: mat(0xf2f2f2) };
     const root = new THREE.Group(); this.scene.add(root); this.root = root;
     const body = new THREE.Group(); root.add(body); this.body = body;
     // shadow on the floor
@@ -190,106 +170,68 @@ class Avatar3D {
     this.shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.9), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sh), transparent: true, depthWrite: false }));
     this.shadow.rotation.x = -Math.PI / 2; this.shadow.position.y = 0.005; root.add(this.shadow);
 
-    // legs (pivot at the hips): soft trouser legs and rounded trainers
-    this.legs = [-0.24, 0.24].map((x) => {
+    // legs (pivot at the hips)
+    this.legs = [-0.27, 0.27].map((x) => {
       const hip = new THREE.Group(); hip.position.set(x, 0.86, 0); body.add(hip);
-      add(hip, capsule(0.175, 0.46), M.pants, 0, -0.36, 0);
-      add(hip, rbox(0.36, 0.17, 0.56, 0.08), M.shoes, 0, -0.76, 0.07);
-      add(hip, rbox(0.37, 0.06, 0.57, 0.03), M.sole, 0, -0.835, 0.07);
-      add(hip, sphere(0.05, 12, 8), M.sole, 0, -0.71, 0.3, 1.4, 0.6, 0.6);        // laces
+      hip.add(box(0.36, 0.7, 0.38, M.pants, 0, -0.36, 0));
+      hip.add(box(0.4, 0.15, 0.52, M.shoes, 0, -0.76, 0.06));
+      hip.add(box(0.41, 0.05, 0.53, M.sole, 0, -0.84, 0.06));
       return hip;
     });
-    // torso (pivot at the hips, so he can lean and sway): a soft hoodie with rounded shoulders
+    // torso (pivot at the hips, so he can lean and sway)
     const torso = new THREE.Group(); torso.position.y = 0.82; body.add(torso); this.torso = torso;
-    add(torso, rbox(1.06, 1.0, 0.62, 0.24), M.hoodie, 0, 0.53, 0);
-    add(torso, sphere(0.2), M.hoodie, -0.5, 0.88, 0, 1, 0.9, 1.25);                  // shoulders
-    add(torso, sphere(0.2), M.hoodie, 0.5, 0.88, 0, 1, 0.9, 1.25);
-    add(torso, rbox(1.08, 0.12, 0.64, 0.06), M.hoodieDark, 0, 0.07, 0);              // waistband
-    add(torso, rbox(0.6, 0.26, 0.05, 0.05), M.hoodieDark, 0, 0.32, 0.31);            // front pocket
-    for (const [x, l] of [[-0.11, 0.26], [0.11, 0.22]]) {                             // drawstrings with tips
-      add(torso, new THREE.CylinderGeometry(0.014, 0.014, l, 8), M.string, x, 0.92 - l / 2, 0.33);
-      add(torso, capsule(0.022, 0.04), M.string, x, 0.92 - l - 0.02, 0.335);
-    }
-    const hood = add(torso, new THREE.TorusGeometry(0.3, 0.12, 14, 32, Math.PI), M.hoodieDark, 0, 1.0, -0.12);
-    hood.rotation.set(-Math.PI / 2 - 0.35, 0, Math.PI);                              // hood lying around his neck
+    torso.add(box(1.12, 1.02, 0.64, M.hoodie, 0, 0.52, 0));
+    torso.add(box(1.14, 0.12, 0.66, M.hoodieDark, 0, 0.06, 0));                      // waistband
+    torso.add(box(0.62, 0.26, 0.04, M.hoodieDark, 0, 0.3, 0.33));                     // front pocket
+    torso.add(box(0.035, 0.26, 0.03, M.string, -0.12, 0.78, 0.34), box(0.035, 0.22, 0.03, M.string, 0.12, 0.8, 0.34));  // drawstrings
+    torso.add(box(0.9, 0.34, 0.3, M.hoodieDark, 0, 1.02, -0.27));                     // hood resting on his back
     // arms: shoulder -> elbow -> hand
     const arm = (x) => {
       const sh2 = new THREE.Group(); sh2.position.set(x, 0.9, 0); torso.add(sh2);
-      add(sh2, capsule(0.145, 0.3), M.hoodie, 0, -0.25, 0);
+      sh2.add(box(0.28, 0.52, 0.3, M.hoodie, 0, -0.24, 0));
       const el = new THREE.Group(); el.position.y = -0.5; sh2.add(el);
-      add(el, capsule(0.135, 0.26), M.hoodie, 0, -0.18, 0);
-      add(el, new THREE.CylinderGeometry(0.145, 0.14, 0.08, 20), M.hoodieDark, 0, -0.38, 0);   // cuff
-      const hand = new THREE.Group(); hand.position.y = -0.52; el.add(hand);
-      add(hand, sphere(0.12), M.skin, 0, 0, 0.01, 0.95, 1.05, 0.72);                  // palm
-      add(hand, capsule(0.05, 0.08), M.skin, 0, -0.1, 0.04, 1.6, 1, 1);               // curled fingers
+      el.add(box(0.27, 0.42, 0.29, M.hoodie, 0, -0.2, 0));
+      el.add(box(0.29, 0.08, 0.31, M.hoodieDark, 0, -0.4, 0));                        // cuff
+      const hand = box(0.24, 0.22, 0.25, M.skin, 0, -0.53, 0); el.add(hand);
       return { sh: sh2, el, hand };
     };
-    this.armR = arm(-0.66);   // his right arm (your left)
-    this.armL = arm(0.66);
+    this.armR = arm(-0.7);   // his right arm (your left)
+    this.armL = arm(0.7);
     // thumb for thumbs-up on the left hand
-    this.thumb = add(this.armL.el, capsule(0.042, 0.1), M.skin, 0.1, -0.44, 0.06); this.thumb.visible = false;
+    this.thumb = box(0.07, 0.16, 0.08, M.skin, 0.13, -0.47, 0.06); this.armL.el.add(this.thumb); this.thumb.visible = false;
 
     // head (pivot at the neck)
     const neck = new THREE.Group(); neck.position.y = 1.08; torso.add(neck); this.neck = neck;
-    add(neck, new THREE.CylinderGeometry(0.13, 0.15, 0.24, 20), M.skinDark, 0, 0.06, 0);
+    neck.add(box(0.3, 0.14, 0.3, M.skinDark, 0, 0.04, 0));
     const head = new THREE.Group(); head.position.y = 0.12; neck.add(head); this.head = head;
-    add(head, sphere(1, 48, 36), M.skin, 0, 0.48, 0, 0.45, 0.52, 0.46);              // skull
-    add(head, sphere(1, 48, 36), M.skin, 0, 0.3, 0.04, 0.37, 0.28, 0.39);            // cheeks, jaw and chin
-    add(head, sphere(0.06, 20, 14), M.skin, 0, 0.4, 0.455, 1, 0.95, 1.15);           // nose tip
-    add(head, capsule(0.035, 0.1), M.skin, 0, 0.47, 0.43, 1, 1, 1).rotation.x = 0.35; // nose bridge
-    for (const x of [-0.035, 0.035]) add(head, sphere(0.022, 10, 8), M.skinDark, x, 0.37, 0.47, 1, 0.6, 0.8); // nostrils
-    for (const sgn of [-1, 1]) {                                                      // ears
-      add(head, sphere(0.1, 20, 14), M.skin, sgn * 0.44, 0.46, -0.02, 0.42, 1, 0.7);
-      add(head, sphere(0.05, 12, 10), M.skinDark, sgn * 0.47, 0.46, 0.0, 0.3, 0.7, 0.5);
-    }
-    // hair: a short cut showing at the back and sides, sideburns in front of the ears
-    add(head, sphere(1, 40, 28), M.hair, 0, 0.6, -0.07, 0.475, 0.44, 0.445);
-    for (const sgn of [-1, 1]) add(head, capsule(0.04, 0.12), M.hair, sgn * 0.405, 0.58, 0.09, 1, 1, 0.8);
-    // cap: a rounded crown, band, curved brim and button, with the shades resting on it
-    const crown = add(head, new THREE.SphereGeometry(0.5, 48, 20, 0, Math.PI * 2, 0, Math.PI / 2), M.cap, 0, 0.84, -0.02, 1.0, 0.66, 1.03);
-    crown.castShadow = false;
-    add(head, new THREE.CylinderGeometry(0.505, 0.505, 0.09, 48, 1, true), M.capDark, 0, 0.84, -0.02, 1, 1, 1.03);
-    const brim = add(head, new THREE.CylinderGeometry(0.44, 0.44, 0.035, 40, 1, false, -1.05, 2.1), M.cap, 0, 0.82, 0.16, 1.15, 1, 1);
-    brim.rotation.x = 0.14;
-    add(head, sphere(0.05, 16, 12), M.capDark, 0, 1.17, -0.02, 1, 0.6, 1);           // button
-    for (const x of [-0.17, 0.17]) {                                                  // shades on the cap
-      const lens = add(head, sphere(0.11, 24, 16), M.shades, x, 1.0, 0.43, 1.25, 0.72, 0.35);
-      lens.rotation.x = -0.45;
-    }
-    add(head, capsule(0.012, 0.08), M.shades, 0, 1.01, 0.46).rotation.z = Math.PI / 2;
-    // eyes: white, iris, pupil and a shine, sitting in the face (they squash to blink)
-    this.eyes = [-0.16, 0.16].map((x) => {
-      const g2 = new THREE.Group(); g2.position.set(x, 0.56, 0.398); head.add(g2);
-      g2.rotation.y = x * 1.4;                                                        // follow the curve of the face
-      add(g2, sphere(0.074, 28, 20), M.white, 0, 0, 0, 1, 1.08, 0.55);
-      const pupil = new THREE.Group(); pupil.position.set(0, -0.02, 0.042); g2.add(pupil);
-      add(pupil, new THREE.CircleGeometry(0.047, 28), M.iris);
-      add(pupil, new THREE.CircleGeometry(0.024, 20), M.pupil, 0, 0, 0.002);
-      add(pupil, new THREE.CircleGeometry(0.012, 12), M.white, 0.016, 0.018, 0.004);
-      // a soft upper lid line, so the eyes sit in the face
-      const lid = add(g2, new THREE.TorusGeometry(0.075, 0.01, 6, 24, Math.PI * 0.9), M.skinDark, 0, 0.004, 0.004, 1, 1.08, 0.7);
-      lid.rotation.z = Math.PI * 0.05;
+    head.add(box(1.0, 0.92, 0.9, M.skin, 0, 0.46, 0));
+    head.add(box(0.12, 0.2, 0.14, M.skin, -0.55, 0.42, 0), box(0.12, 0.2, 0.14, M.skin, 0.55, 0.42, 0));   // ears
+    head.add(box(0.1, 0.26, 0.5, M.hair, -0.5, 0.66, -0.05), box(0.1, 0.26, 0.5, M.hair, 0.5, 0.66, -0.05)); // sideburns
+    head.add(box(1.02, 0.25, 0.5, M.hair, 0, 0.8, -0.22));                            // hair at the back
+    head.add(box(0.1, 0.09, 0.07, M.skinDark, 0, 0.4, 0.47));                         // nose
+    // cap with the shades resting on top
+    head.add(box(1.08, 0.34, 0.98, M.cap, 0, 1.03, -0.02));
+    head.add(box(1.1, 0.08, 1.0, M.capDark, 0, 0.88, -0.02));
+    head.add(box(0.92, 0.06, 0.52, M.cap, 0, 0.9, 0.68));                             // brim
+    head.add(box(0.14, 0.06, 0.14, M.capDark, 0, 1.23, -0.02));                       // button
+    head.add(box(0.3, 0.12, 0.05, M.shades, -0.2, 1.07, 0.5), box(0.3, 0.12, 0.05, M.shades, 0.2, 1.07, 0.5), box(0.12, 0.03, 0.04, M.shades, 0, 1.09, 0.5));
+    // eyes (white + pupil + shine), brows, cheeks, mouth
+    this.eyes = [-0.22, 0.22].map((x) => {
+      const g2 = new THREE.Group(); g2.position.set(x, 0.56, 0.455); head.add(g2);
+      g2.add(box(0.2, 0.25, 0.02, M.white));
+      const pupil = box(0.11, 0.14, 0.02, M.pupil, 0, -0.02, 0.012); g2.add(pupil);
+      pupil.add(box(0.035, 0.035, 0.01, M.white, 0.025, 0.035, 0.012));
       return { g: g2, pupil };
     });
-    this.brows = [-0.17, 0.17].map((x) => {
-      const b = add(head, capsule(0.026, 0.16), M.brow, x, 0.8, 0.355);
-      b.rotation.order = "XZY"; b.rotation.x = -0.6; b.rotation.y = 0; b.rotation.z = 0;
-      b.geometry.rotateZ(Math.PI / 2);   // lie along the forehead
-      return b;
-    });
-    // soft blush
-    const blush = document.createElement("canvas"); blush.width = blush.height = 64;
-    const bg = blush.getContext("2d"); const bgr = bg.createRadialGradient(32, 32, 2, 32, 32, 32);
-    bgr.addColorStop(0, "rgba(255,120,130,1)"); bgr.addColorStop(1, "rgba(255,120,130,0)"); bg.fillStyle = bgr; bg.fillRect(0, 0, 64, 64);
-    const blushTex = new THREE.CanvasTexture(blush);
-    this.cheeks = [-0.25, 0.25].map((x) => {
-      const c = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.14), new THREE.MeshBasicMaterial({ map: blushTex, transparent: true, opacity: 0.4, depthWrite: false }));
-      c.position.set(x, 0.33, 0.37); c.rotation.y = x * 2.2; head.add(c); return c;
+    this.brows = [-0.22, 0.22].map((x) => { const b = box(0.27, 0.06, 0.04, M.brow, x, 0.8, 0.465); head.add(b); return b; });
+    this.cheeks = [-0.34, 0.34].map((x) => {
+      const c = new THREE.Mesh(new THREE.CircleGeometry(0.085, 18), new THREE.MeshBasicMaterial({ color: C.cheek, transparent: true, opacity: 0.4 }));
+      c.position.set(x, 0.32, 0.452); head.add(c); return c;
     });
     this.mouthCanvas = document.createElement("canvas"); this.mouthCanvas.width = 160; this.mouthCanvas.height = 96;
     this.mouthTex = new THREE.CanvasTexture(this.mouthCanvas); this.mouthTex.colorSpace = THREE.SRGBColorSpace;
-    const mouth = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.27), new THREE.MeshBasicMaterial({ map: this.mouthTex, transparent: true, depthWrite: false }));
-    mouth.position.set(0, 0.22, 0.418); mouth.rotation.x = -0.3; head.add(mouth);
+    const mouth = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.37), new THREE.MeshBasicMaterial({ map: this.mouthTex, transparent: true }));
+    mouth.position.set(0, 0.18, 0.453); head.add(mouth);
 
     // floating props
     const sprite = (draw, size = 0.5) => {
