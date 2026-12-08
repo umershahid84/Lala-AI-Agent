@@ -351,6 +351,21 @@ def get_internet() -> dict:
     return {"allowed": netguard.allowed()}
 
 
+class PicturesSetting(BaseModel):
+    allowed: bool
+
+
+@app.get("/api/settings/pictures")
+def get_pictures() -> dict:
+    return {"allowed": netguard.pictures_allowed()}
+
+
+@app.post("/api/settings/pictures")
+def set_pictures(req: PicturesSetting) -> dict:
+    netguard.set_setting("online_pictures", bool(req.allowed))
+    return {"allowed": netguard.pictures_allowed()}
+
+
 @app.post("/api/settings/internet")
 def set_internet(req: InternetSetting) -> dict:
     return {"allowed": netguard.set_allowed(req.allowed)}

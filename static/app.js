@@ -482,6 +482,19 @@ $("web").addEventListener("change", async () => {
 });
 loadInternet();
 
+// 🎨 Online pictures: its own switch, independent of 🌐 Allow internet
+(async () => {
+  try { $("pics").checked = (await (await fetch("/api/settings/pictures")).json()).allowed; } catch {}
+})();
+$("pics").addEventListener("change", async () => {
+  const allowed = $("pics").checked;
+  try {
+    await fetch("/api/settings/pictures", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ allowed }) });
+    toast(allowed ? "🎨 Online pictures on (even with the internet switch off)" : "🎨 Online pictures off");
+  } catch { toast("⚠️ Couldn't save the pictures setting"); }
+});
+
 // ---------------------------------------------------------------- map / trading desk panel (hidden by default)
 // The chat fills the middle when the panel is hidden; 🗺️ Map and 📈 Trading desk bring it back.
 function stageOpen() { return !document.body.classList.contains("stage-off"); }

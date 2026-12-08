@@ -1,7 +1,8 @@
 """The "🌐 Allow internet" switch: one place that says whether Lala may use the internet.
 
 When it's off, nothing Lala does goes online: no web search, no Claude brain (it runs online), no map,
-place, route or price lookups, no online pictures and no live market data. Everything on your own PC
+place, route or price lookups and no live market data. Online pictures have their own switch,
+🎨 Online pictures (pictures_allowed), so they can stay on while everything else is offline. Everything on your own PC
 keeps working: the free local brain (Ollama), offline Wikipedia, your library, memory, Lalaville, and
 pictures from a local Stable Diffusion.
 
@@ -45,6 +46,13 @@ def set_allowed(on: bool) -> bool:
         tmp.write_text(json.dumps(data, indent=1))
         tmp.replace(SETTINGS_FILE)
     return bool(on)
+
+
+def pictures_allowed() -> bool:
+    """🎨 Online pictures: its own switch, so pictures can be made online even with 🌐 Allow internet off
+    (and kept off even with it on)."""
+    with _lock:
+        return bool(_load().get("online_pictures", True))
 
 
 def get_setting(key: str, default=None):
