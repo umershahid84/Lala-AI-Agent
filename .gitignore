@@ -5,3 +5,7 @@ data/
 # trained models (far too big for Git)
 lala-model/
 *.gguf
+
+# your own 3D character for the avatar (big, personal)
+static/avatar/*
+!static/avatar/README.md
