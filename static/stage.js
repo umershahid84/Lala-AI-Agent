@@ -8,6 +8,7 @@
   const $ = (id) => document.getElementById(id);
   const el = $("avatar3d");
   if (!el) return;
+  const FULL = 0;   // camera: always his whole body, head to toe (bigger when he's big, never cropped)
   const has3d = () => document.body.classList.contains("has-avatar3d") && !!window.lalaAvatar;
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -94,7 +95,7 @@
       <button type="button" class="stage-go">Let's start ✨</button>`;
     caption.querySelector(".stage-go").onclick = finishIntro;
     backdrop.classList.add("on");
-    window.lalaAvatar?.setCloseup?.(1);
+    window.lalaAvatar?.setCloseup?.(FULL);
     floatTo(centerRect());
     setTimeout(() => window.lalaAvatar?.gesture("wave", 0.7), 500);
     if (quiet) setTimeout(finishIntro, 9000);
@@ -116,7 +117,7 @@
         <button type="button" class="stage-go ghost">End conversation</button>`;
       caption.querySelector(".stage-go").onclick = () => document.getElementById("mic")?.click();
       backdrop.classList.add("on", "soft");
-      window.lalaAvatar?.setCloseup?.(1);
+      window.lalaAvatar?.setCloseup?.(FULL);
       floatTo(centerRect());
     } else if (floating) {
       // his turn (or the conversation ended): back to the left, big while the conversation lasts; a short wait so
@@ -127,12 +128,12 @@
       leaveTimer = setTimeout(() => {
         leaveTimer = null;
         backdrop.classList.remove("soft");
-        window.lalaAvatar?.setCloseup?.(convo ? 0.45 : 0);
+        window.lalaAvatar?.setCloseup?.(FULL);
         dock();
         setTimeout(() => dispatchEvent(new Event("resize")), 800);
       }, convo ? 600 : 0);
     } else {
-      window.lalaAvatar?.setCloseup?.(convo ? 0.45 : 0);
+      window.lalaAvatar?.setCloseup?.(FULL);
       setTimeout(() => dispatchEvent(new Event("resize")), 450);   // the panel just changed size
     }
   }
