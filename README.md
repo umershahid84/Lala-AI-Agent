@@ -153,7 +153,8 @@ Open the folder in File Explorer with `explorer data`.
 
 ## 🧢 Lala in 3D (left panel)
 
-Lala himself lives in the left panel as a fully animated 3D character: his eyes blink and follow your mouse
+Lala himself lives in the left panel as a fully animated 3D character, softly modelled from rounded shapes
+(rounded head, eyes with irises, sculpted hair, a soft hoodie, a domed cap) and lit like a small studio: his eyes blink and follow your mouse
 pointer, his eyebrows and cheeks move, and his mouth changes shape and moves when he talks.
 - **Moods:** happy, excited (grin and sparkles), thinking (hand on chin and a thought bubble), confused (head
   tilt, shrug and a "?"), proud (hands on hips), sleepy (eyes shut, Zzz), mischievous (smirk), determined
