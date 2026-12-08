@@ -11,6 +11,8 @@ Settings (environment variables):
                        e.g. qwen3:8b, llama3.1:8b, llama3.2:3b; qwen3:8b if none)
     OLLAMA_URL         default http://localhost:11434
     LALA_LOCAL_CTX     context window in tokens (default 8192; bigger = slower)
+    LALA_LOCAL_MAX_TOKENS  most tokens the model may write per reply (default 1200), so a model that
+                       rambles or loops (e.g. one fine-tuned on long reasoning) stops instead of running for minutes
     LALA_LOCAL_THINK   1 to let models "think" before answering (smarter, much slower)
     LALA_LOCAL_KEEP_ALIVE  how long Ollama keeps the model loaded (default 60m)
 
@@ -78,6 +80,7 @@ def _pick(installed: list[str]) -> str:
 def current_model() -> str:
     return LOCAL_MODEL
 LOCAL_CTX = int(os.environ.get("LALA_LOCAL_CTX", "8192"))
+MAX_TOKENS = int(os.environ.get("LALA_LOCAL_MAX_TOKENS", "1200"))
 HISTORY_LIMIT = 20  # messages kept between turns: shorter prompts answer faster
 KEEP_ALIVE = os.environ.get("LALA_LOCAL_KEEP_ALIVE", "60m")   # keep the model loaded between questions
 THINK = os.environ.get("LALA_LOCAL_THINK", "0") == "1"       # "thinking" is slow on most PCs: off by default
@@ -139,7 +142,8 @@ def _tool_specs(tools: list[Any]) -> tuple[list[dict], dict[str, Any]]:
 
 def _request(messages: list[dict], specs: list[dict], think: bool) -> dict:
     body: dict[str, Any] = {"model": LOCAL_MODEL, "messages": messages, "tools": specs, "stream": True,
-                            "keep_alive": KEEP_ALIVE, "options": {"num_ctx": LOCAL_CTX}}
+                            "keep_alive": KEEP_ALIVE,
+                            "options": {"num_ctx": LOCAL_CTX, "num_predict": MAX_TOKENS, "repeat_penalty": 1.1}}
     if think:
         body["think"] = True
     return body
