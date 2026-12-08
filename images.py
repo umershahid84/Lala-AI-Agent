@@ -128,6 +128,9 @@ def _fetch(url: str, headers: dict, model: str) -> bytes:
     raise err
 
 
+_last_model = [""]   # which online model made the last picture (shown on the picture card)
+
+
 def _online(prompt: str, w: int, h: int) -> bytes:
     if not netguard.pictures_allowed():
         raise ImageError("Online pictures are switched off, so I can't make pictures online. Tick 🎨 Online pictures "
@@ -136,6 +139,7 @@ def _online(prompt: str, w: int, h: int) -> bytes:
     text = quote(f"{prompt[:850]}, {QUALITY}")
     seed = random.randint(1, 10**9)
     if not POLLINATIONS_KEY:
+        _last_model[0] = "basic (no key)"
         return _fetch(f"https://image.pollinations.ai/prompt/{text}?width={w}&height={h}&nologo=true&safe=true"
                       f"&seed={seed}", {}, "basic")
     # the better models need a (free) account key; if the chosen model is down or says no, try the backups
@@ -146,6 +150,7 @@ def _online(prompt: str, w: int, h: int) -> bytes:
                f"&width={w}&height={h}&nologo=true&safe=true&seed={seed}")
         try:
             data = _fetch(url, headers, model)
+            _last_model[0] = model
             if model != ONLINE_MODEL:
                 log.info("Pictures: %s didn't work, made it with %s instead", ONLINE_MODEL, model)
             return data
@@ -170,7 +175,8 @@ def create(prompt: str, size: str = "square") -> dict[str, Any]:
     IMAGES_DIR.mkdir(parents=True, exist_ok=True)
     name = f"{uuid.uuid4().hex}.{ext}"
     (IMAGES_DIR / name).write_bytes(data)
-    return {"url": f"/api/images/{name}", "name": name, "backend": where, "prompt": prompt, "size": size}
+    return {"url": f"/api/images/{name}", "name": name, "backend": where, "prompt": prompt, "size": size,
+            "model": _last_model[0] if where == "online" else "Stable Diffusion"}
 
 
 def make_image_tools(emit) -> list[Any]:
