@@ -22,7 +22,7 @@ Built with the official [Anthropic Python SDK](https://github.com/anthropics/ant
 ```powershell
 git clone https://github.com/umershahid84/Lala-AI-Agent.git
 cd Lala-AI-Agent
-py -m venv .venv
+py -m venv .venv          # if 'py' isn't found: python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 $env:ANTHROPIC_API_KEY = "sk-ant-..."     # optional: only for the Claude brain
@@ -63,7 +63,7 @@ All commands below are for **PowerShell** (Start menu → type `PowerShell` → 
 cd $HOME\Downloads
 git clone https://github.com/umershahid84/Lala-AI-Agent.git
 cd Lala-AI-Agent
-py -m venv .venv
+py -m venv .venv          # if 'py' isn't found: python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
@@ -141,6 +141,7 @@ Open the folder in File Explorer with `explorer data`.
 
 | Problem | Fix |
 |---|---|
+| `py` is "not recognized" but `python` works | Use `python` instead of `py` (e.g. `python -m venv .venv`): `py` is an optional launcher |
 | `python` or `py` opens the Microsoft Store, or "not recognized" | Install Python from python.org with **Add python.exe to PATH** ticked, then open a new PowerShell window |
 | `Activate.ps1 cannot be loaded … running scripts is disabled` | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, then activate again |
 | `ModuleNotFoundError: No module named …` | The virtual environment isn't on, or packages are missing: `.\.venv\Scripts\Activate.ps1`, then `pip install -r requirements.txt` |
