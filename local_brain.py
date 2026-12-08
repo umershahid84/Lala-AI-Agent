@@ -45,9 +45,27 @@ SMALL_FIRST = ["qwen3.5:4b", "qwen3:4b", "bonsai-2:4b", "gemma4:e4b", "llama3.2:
 CPU_ONLY: bool | None = None   # learned after the first model load (None = not known yet)
 
 
-def _pick(installed: list[str]) -> str:
+def chosen() -> tuple[str, str]:
+    """The model the user chose, and how: the Model menu in the app (saved in data/settings.json) wins,
+    then the LALA_LOCAL_MODEL setting; ("", "auto") when nothing is chosen."""
+    import netguard
+    menu = (netguard.get_setting("local_model") or "").strip()
+    if menu:
+        return menu, "menu"
     if CHOSEN_MODEL:
-        return CHOSEN_MODEL
+        return CHOSEN_MODEL, "env"
+    return "", "auto"
+
+
+def is_chat_model(name: str) -> bool:
+    """Models Lala can talk with (embedding models only turn text into numbers for search)."""
+    return "embed" not in name.lower() and not name.lower().startswith(("all-minilm", "bge-", "snowflake-arctic"))
+
+
+def _pick(installed: list[str]) -> str:
+    want, _ = chosen()
+    if want:
+        return want
     installed = [n for n in installed if not n.endswith("cloud")]  # never pick paid cloud models by ourselves
     for want in (SMALL_FIRST + PREFERRED if CPU_ONLY else PREFERRED):
         for name in installed:
@@ -84,7 +102,27 @@ def status() -> dict:
     installed = any(m == LOCAL_MODEL or m.split(":")[0] == LOCAL_MODEL for m in models) or \
         any(m == f"{LOCAL_MODEL}:latest" for m in models)
     return {"available": True, "installed": installed, "model": LOCAL_MODEL, "models": models, "url": OLLAMA_URL,
-            "cpu_only": CPU_ONLY}
+            "cpu_only": CPU_ONLY, "chosen_by": chosen()[1],
+            "chat_models": sorted((m for m in models if is_chat_model(m)), key=str.lower)}
+
+
+def choose(model: str) -> dict:
+    """Save the model picked in the app's Model menu ("" = pick automatically) and load it in the background."""
+    import threading
+    import netguard
+    netguard.set_setting("local_model", model.strip())
+    st = status()
+    if st.get("available") and st.get("installed"):
+        log.info("Local brain: you picked '%s' in the Model menu", st["model"])
+        threading.Thread(target=lambda: _safe_load(st["model"]), daemon=True, name="ollama-load").start()
+    return st
+
+
+def _safe_load(model: str) -> None:
+    try:
+        _load(model)
+    except httpx.HTTPError:
+        pass
 
 
 def _tool_specs(tools: list[Any]) -> tuple[list[dict], dict[str, Any]]:
@@ -180,7 +218,8 @@ def warm_up() -> None:
     CPU-only computer switch to a small installed model (much faster) when there is one."""
     global CPU_ONLY
     st = status()
-    how = "you chose it with LALA_LOCAL_MODEL" if CHOSEN_MODEL else "picked automatically; set LALA_LOCAL_MODEL to choose"
+    how = {"menu": "you picked it in the Model menu", "env": "you chose it with LALA_LOCAL_MODEL",
+           "auto": "picked automatically; choose another in the Model menu next to Brain"}[chosen()[1]]
     if not st.get("available"):
         log.info("Local brain: Ollama isn't running at %s", OLLAMA_URL)
         return
@@ -197,12 +236,14 @@ def warm_up() -> None:
     if cpu is None:
         return
     CPU_ONLY = cpu
-    if cpu:
+    if cpu and chosen()[0]:
+        log.warning("Local brain: %s runs on the CPU here, so answers will be slow.", LOCAL_MODEL)
+    elif cpu:
         big = LOCAL_MODEL
         small = status()["model"]  # re-pick with small models first
         if small != big:
             log.warning("Local brain: %s runs on the CPU here (slow); using the smaller %s instead. "
-                        "Set LALA_LOCAL_MODEL to override.", big, small)
+                        "Pick another in the Model menu next to Brain.", big, small)
             try:
                 httpx.post(f"{OLLAMA_URL}/api/generate", timeout=60, json={"model": big, "keep_alive": 0})  # free RAM
                 _load(small)

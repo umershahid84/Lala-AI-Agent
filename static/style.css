@@ -621,3 +621,5 @@ body.stage-off .chat .feed { padding-left: max(16px, calc((100% - 880px) / 2)); 
 body.stage-off .chat .composer { padding-left: max(12px, calc((100% - 880px) / 2)); padding-right: max(12px, calc((100% - 880px) / 2)); }
 .map-chip { display: flex; margin: 2px 0 6px; }
 .map-chip button { padding: 5px 12px; font-size: 13px; }
+
+#model-pick.hidden { display: none; }

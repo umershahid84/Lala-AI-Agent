@@ -333,6 +333,19 @@ class InternetSetting(BaseModel):
     allowed: bool
 
 
+class LocalModelSetting(BaseModel):
+    model: str = ""
+
+
+@app.post("/api/settings/local-model")
+def set_local_model(req: LocalModelSetting) -> dict:
+    """The Model menu next to Brain: which Ollama model the free brain uses ("" = automatic)."""
+    st = local_brain.status()
+    if req.model and st.get("available") and req.model not in st.get("models", []):
+        raise HTTPException(400, f"'{req.model}' isn't installed in Ollama")
+    return local_brain.choose(req.model)
+
+
 @app.get("/api/settings/internet")
 def get_internet() -> dict:
     return {"allowed": netguard.allowed()}
