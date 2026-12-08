@@ -371,6 +371,11 @@ straight in the browser). Everything is made on your own PC with free libraries,
 
 ## 🌍 Real maps (OpenStreetMap)
 
+**The map is hidden by default** so the chat gets the whole middle of the screen. Click **🗺️ Map** (top right of the
+chat) to show it and **✕ Hide map** to hide it again; **📈 Trading desk** works the same way. Your choice is
+remembered. When Lala finds places or proposes a trip while the map is hidden, a **🗺️ See them on the map** button
+appears in the chat, and pressing **Let's go** opens the map so you can watch him travel.
+
 The big map shows **your real neighbourhood in 3D**: a tilted map ([MapLibre](https://maplibre.org)
 with free [OpenFreeMap](https://openfreemap.org) data) where real buildings are raised in 3D and blocky people and
 cars move along your real streets around a 3D Lala. It's **light in the daytime and dark at night**: it works
@@ -469,6 +474,7 @@ redirect on `http://localhost:8765/callback`, then keeps the tokens in `data\rob
 |---|---|
 | **Buddy** | Lala (assistant + trader), or for fun: Bolt the robot, Captain Byte the pirate, Merlin.exe the wizard, Professor Hoot the owl |
 | **Brain power** | How hard the agent thinks (`effort`: quick → max focus) |
+| **🗺️ Map / 📈 Trading desk** | Show or hide the map or the trading desk next to the chat (hidden by default, so the chat is wide) |
 | **🌐 Allow internet** | The master switch: off means Lala doesn't go online at all (see [the internet switch](#-offline-wikipedia--free-web-search-and-the--internet-switch)) |
 | **⚡ Energy** | Max 12 agent steps per mission; it gets sleepy when it runs out |
 | **⭐ XP / levels / 🏅 badges** | Earned when the agent completes quest steps or awards you a badge |

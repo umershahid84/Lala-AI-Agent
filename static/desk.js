@@ -21,6 +21,7 @@
   document.querySelectorAll(".tab").forEach((btn) => {
     btn.onclick = () => showTab(btn.dataset.tab);
   });
+  window.showTab = (name) => showTab(name);
   function showTab(name) {
     document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
     $("tab-chat").classList.toggle("hidden", name !== "chat");

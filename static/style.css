@@ -605,3 +605,19 @@ body[data-world="real"] .theme-btn { display: inline-block; }
 .file-actions { display: flex; gap: 14px; align-items: center; margin-top: 8px; font-size: 13px; }
 .file-dl { padding: 5px 12px; border-radius: 8px; background: var(--accent, #ff7ad9); color: #fff; font-weight: 700; text-decoration: none; }
 .file-open { color: var(--accent2, #7af0ff); text-decoration: none; font-weight: 600; }
+
+/* map / trading desk panel hidden: the chat fills the middle (🗺️ Map / 📈 Trading desk bring it back) */
+.chat-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.view-btns { display: flex; gap: 6px; }
+.view-btns button { padding: 3px 10px; font-size: 12px; font-weight: 700; }
+.view-btns button.on { border-color: #ffc542; color: #ffc542; }
+.tabs .hide-stage { margin-left: auto; padding: 3px 10px; font-size: 12px; align-self: center; }
+body.stage-off .layout { grid-template-columns: 290px minmax(0, 1fr); }
+body.stage-off .stage { display: none; }
+@media (max-width: 1300px) { body.stage-off .layout { grid-template-columns: 250px minmax(0, 1fr); } }
+@media (max-width: 1000px) { body.stage-off .layout { grid-template-columns: 1fr; } }
+/* wide chat: keep lines a comfortable length, centred */
+body.stage-off .chat .feed { padding-left: max(16px, calc((100% - 880px) / 2)); padding-right: max(16px, calc((100% - 880px) / 2)); }
+body.stage-off .chat .composer { padding-left: max(12px, calc((100% - 880px) / 2)); padding-right: max(12px, calc((100% - 880px) / 2)); }
+.map-chip { display: flex; margin: 2px 0 6px; }
+.map-chip button { padding: 5px 12px; font-size: 13px; }
