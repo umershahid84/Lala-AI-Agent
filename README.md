@@ -197,7 +197,10 @@ pointer, his eyebrows and cheeks move, and his mouth changes shape and moves whe
   and speaks with a voice for it (in Auto he picks the voice from each reply's script). Urdu, Arabic and Persian
   display right-to-left. **He needs a voice for the language installed:** Windows Settings → Time & language →
   Speech → **Add voices** (e.g. Urdu, Hindi, Korean), or use the **Edge** browser, which has online voices for many
-  languages. Without one he shows the text and tells you which voice is missing. How well he writes a language
+  languages. Without one he shows the text and tells you which voice is missing.
+  **Talking (🎤) in another language:** the microphone has to be told the language in advance. Pick it in the menu,
+  or on Auto type or say one message in it first: after one Urdu message, the microphone listens for Urdu. Chrome's
+  speech recognition covers the most languages (Edge's may not understand Urdu). How well he writes a language
   depends on the brain: Claude handles all of them well; small local models are best at the big languages.
 - **In the background:** Lala keeps working when his window is behind another one: answers appear straight away
   (no typing animation while you can't see them) and the window title shows **"(1) 💬 Lala replied"**.
