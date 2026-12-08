@@ -199,8 +199,36 @@
     }
     return out;
   }
+  // ------------------------------------------------------------ echo protection
+  // The microphone can pick up Lala's own voice from the speakers. So: wait a moment after he stops before
+  // listening again, and throw away anything heard that is mostly words he has just said.
+  const recentSpeech = [];          // [{ pairs: Set of "word word", at: time }]
+  let lastSpeechEnd = 0, echoWarned = false;
+  const wordsOf = (t) => String(t).toLowerCase().match(/[\p{L}\p{N}']+/gu) || [];
+  const pairsOf = (words) => words.slice(1).map((w, i) => words[i] + " " + w);
+  function rememberSpeech(text) {
+    recentSpeech.push({ pairs: new Set(pairsOf(wordsOf(text))), at: Date.now() });
+    while (recentSpeech.length > 6) recentSpeech.shift();
+  }
+  // An echo repeats Lala's own phrasing: most of its word pairs, in order, are ones he has just said. A new question
+  // that merely shares words with him ("find", "near me") doesn't.
+  function isEcho(text) {
+    const words = wordsOf(text);
+    if (words.length < 3) return false;             // short commands ("stop", "yes", "let's go") always count
+    const said = new Set();
+    for (const r of recentSpeech) if (Date.now() - Math.max(r.at, lastSpeechEnd) < 15000) r.pairs.forEach((p) => said.add(p));
+    const pairs = pairsOf(words);
+    return said.size > 0 && pairs.filter((p) => said.has(p)).length / pairs.length >= 0.6;
+  }
+  function ignoredEcho() {
+    if (echoWarned) return;
+    echoWarned = true;
+    window.toastFromCity?.("🎧 I heard my own voice from the speakers and ignored it. Headphones stop this completely.");
+  }
+
   function speak(text, onDone, opts = {}) {
     if (!opts.force) window.noteLanguage?.(text);
+    rememberSpeech(text);
     const lines = clean(text);
     if (!synth || (!speakOn() && !opts.force) || !lines.length) { onDone?.(); afterSpeech(); return; }
     stopListening();
@@ -227,6 +255,7 @@
         if (done) return;
         done = true; clearTimeout(timer);
         pending = Math.max(0, pending - 1);
+        lastSpeechEnd = Date.now();
         if (i === parts.length - 1) onDone?.();
         if (!pending) afterSpeech();
         setUi();
@@ -248,14 +277,15 @@
     setUi();
   }
   function afterSpeech() {
-    if (talk && !missionRunning && !pending) setTimeout(() => { if (talk && !pending && !missionRunning) startListening(); }, 250);
+    // Windows often reports "finished" a moment before the sound has finished playing: wait a second
+    if (talk && !missionRunning && !pending) setTimeout(() => { if (talk && !pending && !missionRunning) startListening(); }, 1000);
   }
 
   // ------------------------------------------------------------ listening
   function startListening(oneShot) {
     if (!SR) { window.toastFromCity?.("Voice input works in Chrome, Edge or Safari."); talk = false; setUi(); return; }
     if (listening) return;
-    if (oneShot) onceHeard = oneShot;
+    onceHeard = oneShot || null;   // a one-off listener (your name) never outlives the moment it was for
     rec = new SR();
     rec.lang = listenTag();
     rec.interimResults = true;
@@ -265,6 +295,11 @@
       let text = "";
       let final = false;
       for (const r of e.results) { text += r[0].transcript; final = final || r.isFinal; }
+      if (isEcho(text)) {                     // his own voice coming back through the microphone
+        target.value = "";
+        if (final) { ignoredEcho(); try { rec.abort(); } catch {} }
+        return;
+      }
       target.value = text;
       if (final) heard(text.trim());
     };
@@ -279,7 +314,10 @@
     rec.onend = () => {
       listening = false;
       setUi();
-      if (talk && !missionRunning && !pending && !onceHeard) setTimeout(() => talk && !listening && !pending && !missionRunning && startListening(), 400);
+      if (talk && !missionRunning && !pending && !onceHeard) {
+        const wait = Math.max(400, 1000 - (Date.now() - lastSpeechEnd));
+        setTimeout(() => talk && !listening && !pending && !missionRunning && startListening(), wait);
+      }
     };
     try { rec.start(); listening = true; } catch { listening = false; }
     setUi();
@@ -291,7 +329,7 @@
   }
 
   function heard(text) {
-    if (!text) return;
+    if (!text || isEcho(text)) return;
     if (onceHeard) { const cb = onceHeard; onceHeard = null; stopListening(); cb(text); return; }
     stopListening();
     const lower = text.toLowerCase().replace(/[.!?,]/g, "").trim();
@@ -472,6 +510,8 @@
   }
 
   async function choose(pid, name, isNew = false, adult = null) {
+    onceHeard = null;              // picked by clicking: stop waiting for a spoken name
+    stopListening();
     store.set("lala_talk", $("hello-talk").checked ? "1" : "0");
     if (adult !== true && adult !== false) {
       const answer = await askAge(name);
