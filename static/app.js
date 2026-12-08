@@ -153,6 +153,7 @@ async function launch(opts = {}) {
   }, 1000);
 
   try {
+    window.noteLanguage?.(text);
     const res = await fetch("/api/mission", {
       method: "POST", headers: { "Content-Type": "application/json" }, signal: missionAbort.signal,
       body: JSON.stringify({ player_id: state.player_id, message: text, effort: $("effort").value,

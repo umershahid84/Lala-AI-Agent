@@ -47,7 +47,15 @@
     ja: { name: "日本語 · Japanese", tag: "ja-JP", hello: "こんにちは、{n}さん！何かお手伝いできることはありますか？" },
   };
   let lang = LANGS[store.get("lala_lang")] ? store.get("lala_lang") : "auto";
+  let usedLang = store.get("lala_heard_lang") || "";   // Auto: the language this conversation is actually in
   window.getLanguage = () => lang;
+  // Auto can't guess a spoken language (the microphone must be told), so it follows the script of what you
+  // type and what Lala replies: one Urdu message and the microphone listens for Urdu from then on
+  window.noteLanguage = (text) => {
+    const code = scriptLang(text) || (/[a-z]/i.test(String(text)) ? "en" : "");
+    if (code && code !== usedLang) { usedLang = code; store.set("lala_heard_lang", code); }
+  };
+  const listenTag = () => (lang !== "auto" ? LANGS[lang].tag : LANGS[usedLang]?.tag) || navigator.language || "en-US";
   // which language a piece of text is in, from its script (for "Auto")
   function scriptLang(text) {
     const t = String(text);
@@ -192,6 +200,7 @@
     return out;
   }
   function speak(text, onDone, opts = {}) {
+    if (!opts.force) window.noteLanguage?.(text);
     const lines = clean(text);
     if (!synth || (!speakOn() && !opts.force) || !lines.length) { onDone?.(); afterSpeech(); return; }
     stopListening();
@@ -248,7 +257,7 @@
     if (listening) return;
     if (oneShot) onceHeard = oneShot;
     rec = new SR();
-    rec.lang = (LANGS[lang] && LANGS[lang].tag) || navigator.language || "en-US";
+    rec.lang = listenTag();
     rec.interimResults = true;
     rec.continuous = false;
     const target = onceHeard ? $("hello-input") : $("input");
