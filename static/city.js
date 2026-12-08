@@ -783,6 +783,7 @@
         }
         status.textContent = `${icon} On the way to ${prop.dest_name}…`;
         card.classList.add("accepted");
+        window.showMap?.();   // watch the trip on the map
         window.setMoodFromCity?.("excited", prop.mode === "drive" ? "Road trip! 🚗" : "Let's walk! 🚶‍♀️");
         const live = setInterval(() => {   // narrate the trip: red lights, traffic, progress
           const left = Math.max(0, lala.path.length - 1 - lala.seg);

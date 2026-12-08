@@ -112,6 +112,7 @@
       <nav class="tabs" role="tablist">
         <button class="tab active" data-tab="chat" role="tab">🏙️ Lala's world</button>
         <button class="tab" data-tab="desk" role="tab">📈 Lala's trading desk</button>
+        <button id="hide-stage" class="ghost hide-stage" type="button" title="Hide this panel and widen the chat">✕ Hide</button>
       </nav>
 
       <div id="tab-chat" class="tab-body">
@@ -210,7 +211,11 @@
 
     <!-- Right: chat with Lala -->
     <section class="panel chat">
-      <div class="chat-head">💬 Chat with Lala</div>
+      <div class="chat-head"><span>💬 Chat with Lala</span>
+        <span class="view-btns">
+          <button id="show-map" class="ghost" type="button" title="Show or hide the map">🗺️ Map</button>
+          <button id="show-desk" class="ghost" type="button" title="Show or hide Lala's trading desk">📈 Trading desk</button>
+        </span></div>
           <div id="feed" class="feed">
             <div class="welcome">
               <div class="big">👋</div>

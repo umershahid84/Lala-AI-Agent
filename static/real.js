@@ -414,6 +414,7 @@
           return;
         }
         card.classList.add("accepted");
+        window.showMap?.();   // watch the trip on the map
         status.textContent = `${icon2} On the way to ${prop.dest_name}…`;
         setRoute(prop.path.map(([lat, lon]) => [lon, lat]), false);
         window.setMoodFromCity?.("excited", "Let's go! 🚗");

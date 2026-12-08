@@ -213,7 +213,7 @@ async function handle(ev, typing) {
   const keepTypingLast = () => feed.append(typing);
   switch (ev.type) {
     case "who": state.speaker = ev.name; break;
-    case "start": setEnergy(ev.max_steps, ev.max_steps); break;
+    case "start": setEnergy(ev.max_steps, ev.max_steps); mapChipShown = false; break;
     case "trade": {
       const t = ev.trade;
       toast(`${t.side === "buy" ? "🟢 Bought" : "🔴 Sold"} ${fmtQty(t.qty)} ${t.label} @ $${t.price.toFixed(2)}`);
@@ -231,14 +231,14 @@ async function handle(ev, typing) {
     case "image": addImage(ev); break;
     case "file": addFile(ev); break;
     case "library_search": break;  // shown as the tool call
-    case "real_places": window.realMap?.places(ev); break;
-    case "real_route": feed.append(window.realMap.route(ev.proposal)); break;
+    case "real_places": window.realMap?.places(ev); offerMap("🗺️ See them on the map"); break;
+    case "real_route": feed.append(window.realMap.route(ev.proposal)); offerMap("🗺️ See the route on the map"); break;
     case "real_location": window.realMap?.setLocation(ev); break;
     case "need_location": window.realMap?.requireLocation(); break;
     case "stopped": break;  // the server confirmed the stop
     case "profile": window.voice?.setName(ev.name); toast(`🙂 Lala will call you ${ev.name}`); break;
-    case "city_highlight": window.city?.highlight(ev); break;
-    case "route_proposal": feed.append(window.city.propose(ev.proposal)); break;
+    case "city_highlight": window.city?.highlight(ev); offerMap(); break;
+    case "route_proposal": feed.append(window.city.propose(ev.proposal)); offerMap("🗺️ See the route on the map"); break;
     case "tool_call": addToolCall(ev); window.lalaAvatar?.toolUsed(ev.name); break;
     case "tool_result": fillToolResult(ev); break;
     case "mood": missionMood = true; setMood(ev.mood); pop(); say(ev.reason); break;
@@ -481,6 +481,53 @@ $("web").addEventListener("change", async () => {
   window.library?.refresh();
 });
 loadInternet();
+
+// ---------------------------------------------------------------- map / trading desk panel (hidden by default)
+// The chat fills the middle when the panel is hidden; 🗺️ Map and 📈 Trading desk bring it back.
+function stageOpen() { return !document.body.classList.contains("stage-off"); }
+function currentTab() { return $("tab-desk")?.classList.contains("hidden") ? "chat" : "desk"; }
+function setStage(open, tab = "chat") {
+  document.body.classList.toggle("stage-off", !open);
+  localSet("lala_view", open ? tab : "off");
+  if (open) {
+    window.showTab?.(tab);
+    setTimeout(() => window.dispatchEvent(new Event("resize")), 60);   // the map and 3D views re-measure themselves
+  }
+  viewButtons();
+}
+function viewButtons() {
+  const open = stageOpen(), tab = currentTab();
+  $("show-map").textContent = open && tab === "chat" ? "✕ Hide map" : "🗺️ Map";
+  $("show-desk").textContent = open && tab === "desk" ? "✕ Hide desk" : "📈 Trading desk";
+  $("show-map").classList.toggle("on", open && tab === "chat");
+  $("show-desk").classList.toggle("on", open && tab === "desk");
+}
+$("show-map").onclick = () => setStage(!(stageOpen() && currentTab() === "chat"), "chat");
+$("show-desk").onclick = () => setStage(!(stageOpen() && currentTab() === "desk"), "desk");
+$("hide-stage").onclick = () => setStage(false);
+document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => setTimeout(viewButtons, 0)));
+window.showMap = () => { if (!(stageOpen() && currentTab() === "chat")) setStage(true, "chat"); };
+{
+  const saved = localGet("lala_view");
+  document.body.classList.toggle("stage-off", saved !== "chat" && saved !== "desk");   // right away: no flash
+  viewButtons();
+  // the trading desk's script loads after this one: pick the saved tab once everything is in
+  window.addEventListener("DOMContentLoaded", () => { if (saved === "chat" || saved === "desk") setStage(true, saved); });
+}
+// when Lala has something to show on the map while it's hidden: a button in the chat to open it
+let mapChipShown = false;
+function offerMap(label = "🗺️ Show on map") {
+  if (stageOpen() && currentTab() === "chat") return;
+  if (mapChipShown) return;
+  mapChipShown = true;
+  const d = document.createElement("div");
+  d.className = "map-chip";
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "ghost"; b.textContent = label;
+  b.onclick = () => { window.showMap(); d.remove(); };
+  d.append(b);
+  $("feed").append(d); scrollDown();
+}
 
 async function checkBrains() {
   try {
