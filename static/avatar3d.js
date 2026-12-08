@@ -114,6 +114,7 @@ class Avatar3D {
     this.props = {};
     this.mouthKey = "";
     this.lip = null;          // { text, base, t0, cps } while Lala's voice is speaking
+    this.zoom = 0; this.zoomTarget = 0;   // 0 = full body, 1 = chest up (the stage)
     this.lipOpen = 0;
   }
 
@@ -348,6 +349,7 @@ class Avatar3D {
   lipEnd() { this.lip = null; }
   talkPulse(seconds = 0.6) { this.talkUntil = Math.max(this.talkUntil, (this.clock?.getElapsedTime() ?? 0) + seconds); }
   setTalking(on) { this.talking = on; }
+  setCloseup(z) { this.zoomTarget = Math.max(0, Math.min(1, z)); }
   setListening(on) { this.listening = on; }
   setWorking(on) { this.working = on; }
 
@@ -355,7 +357,12 @@ class Avatar3D {
   frame() {
     if (!this.clock) return;
     const dt = Math.min(0.05, this.clock.getDelta()), t = this.clock.getElapsedTime();
-    if (this.host.offsetParent === null || document.hidden) return;
+    if (document.hidden || !this.host.getClientRects().length) return;
+    // camera: full body in the panel, closer (chest up) when he's big and talking with you
+    this.zoom += ((this.zoomTarget || 0) - this.zoom) * Math.min(1, dt * 3);
+    const z = this.zoom;
+    this.camera.position.set(0, 2.05 + z * 0.75, 9.4 - z * 3.4);
+    this.camera.lookAt(0, 1.85 + z * 0.75, 0);
     const mood = MOODS[this.mood] || {};
     // target pose: base + mood, then states on top
     const target = { ...BASE, ...mood };

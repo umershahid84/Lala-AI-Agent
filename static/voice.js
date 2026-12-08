@@ -328,6 +328,7 @@
 
   function setUi() {
     window.updateStop?.();
+    window.lalaStage?.update({ talk, listening });
     window.lalaAvatar?.setTalking(pending > 0);
     window.lalaAvatar?.setListening(listening);
     const mic = $("mic");
@@ -490,10 +491,13 @@
     const text = LANGS[lang]?.hello ? LANGS[lang].hello.replace("{n}", userName)
       : isNew ? `Nice to meet you, ${userName}! How may I help you?` : `Hello ${userName}! How may I help you?`;
     window.addLalaLine?.(text);
-    window.lalaAvatar?.gesture("wave");
+    if (!window.lalaStage) window.lalaAvatar?.gesture("wave");
     talk = $("hello-talk").checked && !!SR;
     setUi();
-    speak(text, () => window.realMap?.promptIfNeeded());   // then ask for location if it's off
+    // the welcome: Lala big in the middle, greets you and says what he can do, then goes to his place
+    const then = () => window.realMap?.promptIfNeeded();   // then ask for location if it's off
+    if (window.lalaStage) window.lalaStage.intro({ greeting: text, english: !LANGS[lang]?.hello, speak, quiet: !speakOn(), onDone: then });
+    else speak(text, then);
   }
 
   function setName(name) {

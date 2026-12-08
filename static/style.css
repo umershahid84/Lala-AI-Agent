@@ -627,3 +627,29 @@ body.stage-off .chat .composer { padding-left: max(12px, calc((100% - 880px) / 2
 /* any language: Urdu / Arabic / Persian lines read right-to-left, others left-to-right, each on its own */
 .msg .body, .msg.user, #input, .trip-card, .loc-card { unicode-bidi: plaintext; text-align: start; }
 #lang-select { max-width: 150px; }
+
+/* the stage: Lala steps out of his panel (welcome, voice conversation) */
+.avatar3d.floating { position: fixed; z-index: 60; margin: 0 !important;
+  transition: left .7s cubic-bezier(.2,.8,.2,1), top .7s cubic-bezier(.2,.8,.2,1), width .7s cubic-bezier(.2,.8,.2,1), height .7s cubic-bezier(.2,.8,.2,1); }
+.stage-backdrop { position: fixed; inset: 0; z-index: 55; background: rgba(10, 8, 28, .74); backdrop-filter: blur(5px);
+  opacity: 0; pointer-events: none; transition: opacity .5s; }
+.stage-backdrop.on { opacity: 1; pointer-events: auto; }
+.stage-backdrop.soft { background: rgba(10, 8, 28, .45); }
+.stage-caption { position: fixed; z-index: 61; transform: translateX(-50%); width: min(560px, 92vw); text-align: center;
+  opacity: 0; pointer-events: none; transition: opacity .4s .25s; }
+.stage-caption.on { opacity: 1; pointer-events: auto; }
+.stage-hello { font-size: 22px; font-weight: 900; margin-bottom: 10px; unicode-bidi: plaintext; }
+.stage-abilities { list-style: none; padding: 0; margin: 0 0 12px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.stage-abilities li { background: rgba(255,255,255,.08); border: 1px solid var(--panel-edge); border-radius: 999px; padding: 4px 11px; font-size: 13px; }
+.stage-abilities li span { margin-right: 5px; }
+.stage-listen { font-size: 18px; font-weight: 800; margin-bottom: 8px; }
+.stage-go { padding: 7px 18px; font-size: 14px; }
+/* voice conversation: Lala big on the left, the chat on the right */
+body.conversation .layout { grid-template-columns: minmax(320px, 34vw) minmax(0, 1fr) !important; }
+body.conversation .stage { display: none !important; }
+body.conversation .buddy > :not(.avatar-wrap):not(#buddy-name) { display: none !important; }
+body.conversation.has-avatar3d .avatar3d:not(.floating) { height: calc(100vh - 170px) !important; }
+.avatar-placeholder { width: 100%; }
+@media (max-width: 1000px) { body.conversation .layout { grid-template-columns: 1fr !important; }
+  body.conversation.has-avatar3d .avatar3d:not(.floating) { height: 45vh !important; } }
+.stage-backdrop.soft { pointer-events: none; }   /* listening: the page (🎤, ⏹ Stop) stays clickable */
