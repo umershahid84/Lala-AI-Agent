@@ -90,6 +90,8 @@ function viseme(ch) {
   if ("lntdrh".includes(c)) return ["L", 0.35];
   if ("gk".includes(c)) return ["E", 0.4];
   if (/[0-9]/.test(c)) return ["E", 0.5];
+  // other alphabets (Urdu, Hindi, Korean…): open and close the mouth in a natural rhythm
+  if (/\p{L}/u.test(c)) return [["A", 0.8], ["E", 0.5], ["O", 0.7], ["L", 0.35], ["U", 0.45], ["M", 0]][c.codePointAt(0) % 6];
   return ["rest", 0];   // spaces and punctuation: lips together briefly
 }
 

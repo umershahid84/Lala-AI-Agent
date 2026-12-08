@@ -157,7 +157,8 @@ async function launch(opts = {}) {
       method: "POST", headers: { "Content-Type": "application/json" }, signal: missionAbort.signal,
       body: JSON.stringify({ player_id: state.player_id, message: text, effort: $("effort").value,
                              web: $("web").checked, trade_session: !!opts.tradeSession, brain: $("brain").value,
-                             world: window.getWorld?.() || "real", location: window.realMap?.location?.() || null }),
+                             world: window.getWorld?.() || "real", location: window.realMap?.location?.() || null,
+                             language: window.getLanguage?.() || "auto" }),
     });
     if (!res.ok) throw new Error((await res.json()).detail || res.statusText);
     const reader = res.body.getReader();
@@ -206,7 +207,20 @@ window.setMoodFromCity = (mood, reason) => { setMood(mood); pop(); say(reason); 
 window.toastFromCity = (text) => { toast(text); confetti(); window.lalaAvatar?.gesture("celebrate"); };
 window.isBusy = () => busy;
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Little pauses make each step visible. When the window is hidden or covered, browsers stretch every timer to a
+// second or even a minute, which would stall Lala's answer, so then there are no pauses at all.
+const sleep = (ms) => (document.hidden ? Promise.resolve() : new Promise((r) => setTimeout(r, ms)));
+// a reply that arrives while you're in another window: "(1) 💬 Lala replied" in the tab / taskbar title
+const baseTitle = document.title;
+let unseen = 0;
+function noteReply() {
+  if (!document.hidden) return;
+  unseen++;
+  document.title = `(${unseen}) 💬 Lala replied · ${baseTitle}`;
+}
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && unseen) { unseen = 0; document.title = baseTitle; scrollDown(); }
+});
 
 async function handle(ev, typing) {
   const feed = $("feed");
@@ -335,6 +349,7 @@ function streamDelta(text) {
   scrollDown();
 }
 function streamEnd(text) {
+  noteReply();
   reactTo(text);
   window.city?.say(text);
   window.realMap?.say?.(text);
@@ -360,6 +375,8 @@ async function addAgentMsg(text) {
   d.dataset.say = text;
   $("feed").append(d);
   const body = d.querySelector(".body");
+  noteReply();
+  if (document.hidden) { body.innerHTML = markdown(text); scrollDown(); return; }   // no typing animation unseen
   // typewriter effect, then swap in formatted markdown
   const step = Math.max(2, Math.ceil(text.length / 120));
   for (let i = 0; i < text.length; i += step) {

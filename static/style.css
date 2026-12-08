@@ -623,3 +623,7 @@ body.stage-off .chat .composer { padding-left: max(12px, calc((100% - 880px) / 2
 .map-chip button { padding: 5px 12px; font-size: 13px; }
 
 #model-pick.hidden { display: none; }
+
+/* any language: Urdu / Arabic / Persian lines read right-to-left, others left-to-right, each on its own */
+.msg .body, .msg.user, #input, .trip-card, .loc-card { unicode-bidi: plaintext; text-align: start; }
+#lang-select { max-width: 150px; }

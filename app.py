@@ -143,6 +143,7 @@ class MissionRequest(BaseModel):
     brain: str = "claude"
     world: str = "real"
     location: dict | None = None  # the browser's current {lat, lon, label}, so Lala always knows where you are
+    language: str = "auto"         # the 🌍 language menu: "auto" (match the user) or a code like "ur", "hi", "ko"
 
 
 class ResetRequest(BaseModel):
@@ -252,7 +253,8 @@ def mission(req: MissionRequest) -> StreamingResponse:
             for event in run_mission(state, text[:4000], effort=req.effort, web=req.web,
                                      account=account, market=market, brain=req.brain,
                                      trade_session=req.trade_session,
-                                     world="game" if req.world == "game" else "real"):
+                                     world="game" if req.world == "game" else "real",
+                                     language=req.language):
                 if event.get("type") in ("say", "say_end") and event.get("text"):
                     said.append(event["text"])
                 events.put(event)
