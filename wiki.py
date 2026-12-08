@@ -10,6 +10,8 @@ from __future__ import annotations
 import html
 import os
 import re
+import subprocess
+import sys
 import threading
 from pathlib import Path
 from typing import Any
@@ -42,6 +44,49 @@ def zim_file() -> Path | None:
     return files[0] if files else None
 
 
+# A damaged, half-downloaded or cloud-only (OneDrive) .zim can make the reader crash outright, which would take
+# the whole app down with it. So each file is first opened and searched once in a separate helper process;
+# only if that works is it opened inside Lala. The check runs in the background, so the app never waits on it.
+_probed: dict[tuple, str] = {}        # (path, size, mtime) -> "" if fine, else the reason it isn't
+_probing: set[tuple] = set()
+PROBE = ("import sys\nfrom libzim.reader import Archive\nfrom libzim.search import Query, Searcher\n"
+         "from libzim.suggestion import SuggestionSearcher\na = Archive(sys.argv[1])\nn = a.article_count\n"
+         "res = lambda s: list((getattr(s, 'getResults', None) or s.get_results)(0, 1))\n"
+         "res(SuggestionSearcher(a).suggest('Earth'))\n"
+         "if a.has_fulltext_index: res(Searcher(a).search(Query().set_query('earth')))\nprint(n)\n")
+
+
+def _cloud_only(path: Path) -> bool:
+    """Windows: a OneDrive 'online-only' file, whose contents aren't actually on this PC."""
+    attrs = getattr(path.stat(), "st_file_attributes", 0)
+    return bool(attrs & 0x1000 or attrs & 0x400000)    # OFFLINE / RECALL_ON_DATA_ACCESS
+
+
+def _probe(key: tuple, path: Path) -> None:
+    try:
+        if _cloud_only(path):
+            reason = (f"{path.name} is only in OneDrive's cloud, not on this PC. Move the project out of OneDrive, "
+                      "or right-click the file → Always keep on this device")
+        else:
+            r = subprocess.run([sys.executable, "-c", PROBE, str(path)], capture_output=True, text=True, timeout=300)
+            if r.returncode == 0:
+                reason = ""
+            elif "libzim" in r.stderr and "No module" in r.stderr:
+                reason = "the libzim package isn't installed (run: pip install libzim)"
+            else:
+                last = (r.stderr.strip().splitlines() or [f"exit code {r.returncode}"])[-1][:160]
+                reason = (f"couldn't open {path.name}: the Wikipedia reader failed ({last}). The file may be "
+                          "incomplete, damaged, or still syncing with OneDrive")
+    except subprocess.TimeoutExpired:
+        reason = (f"opening {path.name} took too long. If it's in a OneDrive folder, OneDrive may be downloading "
+                  "it; move the project out of OneDrive")
+    except Exception as err:
+        reason = f"couldn't check {path.name} ({err})"
+    with _lock:
+        _probed[key] = reason
+        _probing.discard(key)
+
+
 def archive() -> Any:
     """The open .zim file, or None (opened once, re-opened if the file changes)."""
     global _archive, _archive_path, _error
@@ -52,6 +97,21 @@ def archive() -> Any:
             return None
         if _archive is not None and _archive_path == path:
             return _archive
+        try:
+            st = path.stat()
+        except OSError as err:
+            _error = f"can't read {path.name} ({err})"
+            return None
+        key = (str(path), st.st_size, st.st_mtime)
+        if key not in _probed:
+            if key not in _probing:
+                _probing.add(key)
+                threading.Thread(target=_probe, args=(key, path), daemon=True, name="wiki-check").start()
+            _error = f"checking {path.name}… (a few seconds)"
+            return None
+        if _probed[key]:
+            _archive, _archive_path, _error = None, None, _probed[key]
+            return None
         try:
             from libzim.reader import Archive
         except ImportError:
