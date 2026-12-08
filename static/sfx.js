@@ -189,10 +189,50 @@
   };
   const ALIAS = { jump: "hop" };
 
+  // Real recordings: for these moves, a recorded sound in static/sounds/ is used when it's there (a real
+  // person laughing sounds far better than any synthesizer). Without the file, the synthesized one plays.
+  const RECORDED = { laugh: "laugh", giggle: "laugh" };
+  const recorded = {};   // name -> AudioBuffer | null (null = no file, use the synthesizer)
+  async function loadRecording(name) {
+    if (name in recorded) return recorded[name];
+    recorded[name] = null;
+    for (const ext of ["mp3", "m4a", "ogg", "wav"]) {
+      try {
+        const r = await fetch(`/static/sounds/${name}.${ext}`);
+        if (!r.ok) continue;
+        recorded[name] = await ctx.decodeAudioData(await r.arrayBuffer());
+        break;
+      } catch {}
+    }
+    return recorded[name];
+  }
+
   function play(name, volume = 1) {
     if (!enabled() || volume <= 0) return;
-    const fn = SOUNDS[ALIAS[name] || name];
+    name = ALIAS[name] || name;
+    const fn = SOUNDS[name];
     if (!fn || !audio()) return;
+    const rec = RECORDED[name];
+    if (rec) {
+      loadRecording(rec).then((buf) => {
+        const out = ctx.createGain();
+        out.gain.value = volume;
+        out.connect(master);
+        if (buf) {
+          // long downloaded clips fade out after ~3 seconds, in step with his move
+          const src = ctx.createBufferSource(), t = ctx.currentTime + 0.02, end = Math.min(buf.duration, 3.4);
+          src.buffer = buf;
+          src.connect(out);
+          if (buf.duration > end) {
+            out.gain.setValueAtTime(volume, t + end - 0.6);
+            out.gain.linearRampToValueAtTime(0, t + end);
+          }
+          src.start(t);
+          src.stop(t + end + 0.05);
+        } else fn(out, ctx.currentTime + 0.02);
+      });
+      return;
+    }
     const out = ctx.createGain();
     out.gain.value = volume;
     out.connect(master);
