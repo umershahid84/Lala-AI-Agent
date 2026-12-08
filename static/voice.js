@@ -21,6 +21,63 @@
   let onceHeard = null;      // one-shot listener (asking for a name)
   let shownWelcome = false;
 
+  // ------------------------------------------------------------ languages
+  // Lala answers, listens and speaks in the chosen language. "Auto" = he replies in whatever language you use,
+  // and picks a voice from each reply's script (Urdu script, Devanagari, Hangul…).
+  const LANGS = {
+    auto: { name: "🌍 Auto (match me)" },
+    en: { name: "English", tag: "en-US" },
+    ur: { name: "اردو · Urdu", tag: "ur-PK", hello: "السلام علیکم {n}! میں آپ کی کیا مدد کر سکتا ہوں؟" },
+    hi: { name: "हिन्दी · Hindi", tag: "hi-IN", hello: "नमस्ते {n}! मैं आपकी क्या मदद कर सकता हूँ?" },
+    ko: { name: "한국어 · Korean", tag: "ko-KR", hello: "안녕하세요 {n}님! 무엇을 도와드릴까요?" },
+    ar: { name: "العربية · Arabic", tag: "ar-SA", hello: "مرحبًا {n}! كيف يمكنني مساعدتك؟" },
+    pa: { name: "ਪੰਜਾਬੀ · Punjabi", tag: "pa-IN", hello: "ਸਤ ਸ੍ਰੀ ਅਕਾਲ {n}! ਮੈਂ ਤੁਹਾਡੀ ਕੀ ਮਦਦ ਕਰ ਸਕਦਾ ਹਾਂ?" },
+    bn: { name: "বাংলা · Bengali", tag: "bn-IN", hello: "নমস্কার {n}! আমি আপনাকে কীভাবে সাহায্য করতে পারি?" },
+    fa: { name: "فارسی · Persian", tag: "fa-IR", hello: "سلام {n}! چطور می‌توانم کمکتان کنم؟" },
+    ta: { name: "தமிழ் · Tamil", tag: "ta-IN", hello: "வணக்கம் {n}! நான் உங்களுக்கு எப்படி உதவ முடியும்?" },
+    tr: { name: "Türkçe · Turkish", tag: "tr-TR", hello: "Merhaba {n}! Sana nasıl yardımcı olabilirim?" },
+    es: { name: "Español · Spanish", tag: "es-ES", hello: "¡Hola, {n}! ¿En qué puedo ayudarte?" },
+    fr: { name: "Français · French", tag: "fr-FR", hello: "Bonjour {n} ! Comment puis-je vous aider ?" },
+    de: { name: "Deutsch · German", tag: "de-DE", hello: "Hallo {n}! Wie kann ich dir helfen?" },
+    it: { name: "Italiano · Italian", tag: "it-IT", hello: "Ciao {n}! Come posso aiutarti?" },
+    pt: { name: "Português · Portuguese", tag: "pt-BR", hello: "Olá, {n}! Como posso ajudar?" },
+    ru: { name: "Русский · Russian", tag: "ru-RU", hello: "Привет, {n}! Чем могу помочь?" },
+    id: { name: "Bahasa Indonesia", tag: "id-ID", hello: "Halo {n}! Ada yang bisa saya bantu?" },
+    zh: { name: "中文 · Chinese", tag: "zh-CN", hello: "你好，{n}！有什么可以帮你的吗？" },
+    ja: { name: "日本語 · Japanese", tag: "ja-JP", hello: "こんにちは、{n}さん！何かお手伝いできることはありますか？" },
+  };
+  let lang = LANGS[store.get("lala_lang")] ? store.get("lala_lang") : "auto";
+  window.getLanguage = () => lang;
+  // which language a piece of text is in, from its script (for "Auto")
+  function scriptLang(text) {
+    const t = String(text);
+    if (/[\uac00-\ud7af]/.test(t)) return "ko";
+    if (/[\u3040-\u30ff]/.test(t)) return "ja";
+    if (/[\u4e00-\u9fff]/.test(t)) return "zh";
+    if (/[\u0900-\u097f]/.test(t)) return "hi";
+    if (/[\u0a00-\u0a7f]/.test(t)) return "pa";
+    if (/[\u0980-\u09ff]/.test(t)) return "bn";
+    if (/[\u0b80-\u0bff]/.test(t)) return "ta";
+    if (/[\u0400-\u04ff]/.test(t)) return "ru";
+    if (/[\u0600-\u06ff]/.test(t)) {
+      if (/[ٹڈڑںےۓہھ]/.test(t)) return "ur";                // letters only Urdu uses
+      if (/[پچژگ]/.test(t) && !/[ةى]/.test(t)) return "fa";
+      return lang === "ur" || lang === "fa" ? lang : "ar";
+    }
+    return null;   // Latin script: the language chosen, or English
+  }
+  function voicesFor(code) {
+    const all = synth ? synth.getVoices() : [];
+    return all.filter((v) => v.lang.toLowerCase().replace("_", "-").startsWith(code)).sort((a, b) => scoreVoice(b) - scoreVoice(a));
+  }
+  const missingVoice = new Set();
+  function voiceFor(code) {
+    if (!code || code === "en") return voice;
+    const list = voicesFor(code);
+    const saved = store.get("lala_voice_" + code);
+    return list.find((v) => v.name === saved) || list[0] || null;
+  }
+
   // ------------------------------------------------------------ choosing his voice
   const MALE = /\b(male|man|david|mark|guy|daniel|alex|fred|aaron|arthur|thomas|tom|ryan|christopher|eric|andrew|brian|george|james|matthew|liam|oliver|reed|rishi|ravi|prabhat|aditya)\b/i;
   const FEMALE = /\b(female|woman|zira|samantha|victoria|karen|moira|tessa|susan|hazel|aria|jenny|libby|sonia|natasha|fiona|serena|ava|allison|emma|joanna|salli|kimberly|ivy|kendra|veena|catherine|heera|kalpana|neerja|swara)\b/i;
@@ -41,18 +98,42 @@
     const list = englishVoices();
     const sel = $("voice-select");
     if (!sel) return;
-    sel.classList.toggle("hidden", !list.length);  // no system voices installed
-    if (!list.length) return;
     const saved = store.get("lala_voice");
-    voice = list.find((v) => v.name === saved) || [...list].sort((a, b) => scoreVoice(b) - scoreVoice(a))[0];
-    sel.innerHTML = list.map((v) => `<option ${v === voice ? "selected" : ""}>${v.name.replace(/</g, "")}</option>`).join("");
+    voice = list.find((v) => v.name === saved) || [...list].sort((a, b) => scoreVoice(b) - scoreVoice(a))[0] || null;
+    // the menu shows the voices for the chosen language (English for Auto)
+    const code = lang === "auto" || lang === "en" ? "en" : lang;
+    const shown = code === "en" ? list : voicesFor(code);
+    const current = code === "en" ? voice : voiceFor(code);
+    sel.classList.remove("hidden");
+    sel.innerHTML = shown.length
+      ? shown.map((v) => `<option ${v === current ? "selected" : ""}>${v.name.replace(/</g, "")}</option>`).join("")
+      : `<option value="">No ${LANGS[code]?.name || code} voice installed</option>`;
+    sel.title = shown.length ? "Lala's voice" : "Add a voice: Windows Settings → Time & language → Speech → Add voices";
   }
   if (synth) { loadVoices(); synth.onvoiceschanged = loadVoices; }
   $("voice-select")?.addEventListener("change", (e) => {
-    voice = englishVoices().find((v) => v.name === e.target.value) || voice;
-    store.set("lala_voice", voice?.name || "");
-    speak("Hi! This is how I sound now.");
+    const code = lang === "auto" || lang === "en" ? "en" : lang;
+    if (code === "en") {
+      voice = englishVoices().find((v) => v.name === e.target.value) || voice;
+      store.set("lala_voice", voice?.name || "");
+      speak("Hi! This is how I sound now.");
+    } else if (e.target.value) {
+      store.set("lala_voice_" + code, e.target.value);
+      speak((LANGS[code].hello || "").replace("{n}", userName || ""));
+    }
   });
+  // the language menu
+  const langSel = $("lang-select");
+  if (langSel) {
+    langSel.innerHTML = Object.entries(LANGS).map(([k, v]) => `<option value="${k}" ${k === lang ? "selected" : ""}>${v.name}</option>`).join("");
+    langSel.addEventListener("change", () => {
+      lang = langSel.value;
+      store.set("lala_lang", lang);
+      loadVoices();
+      if (LANGS[lang].hello) speak(LANGS[lang].hello.replace("{n}", userName || ""), null, { force: false });
+      window.toastFromCity?.(lang === "auto" ? "🌍 Lala replies in the language you use" : `🌍 Lala now talks in ${LANGS[lang].name}`);
+    });
+  }
   const speakOn = () => $("speak-on")?.checked !== false;
   $("speak-on")?.addEventListener("change", (e) => { store.set("lala_speak", e.target.checked ? "1" : "0"); if (!e.target.checked) stopSpeaking(); });
   if (store.get("lala_speak") === "0" && $("speak-on")) $("speak-on").checked = false;
@@ -83,7 +164,7 @@
       if (!/[\p{L}\p{N}]/u.test(line)) continue;
       // every line ends a sentence, so the voice takes a breath before the next bullet
       line = line.replace(/[:;,]$/, "");
-      if (!/[.!?]["')\]]?$/.test(line)) line += ".";
+      if (!/[.!?۔؟।。！？]["')\]]?$/.test(line)) line += ".";
       out.push(line);
     }
     return out;
@@ -94,7 +175,7 @@
   function chunks(lines) {
     const out = [];
     for (const line of lines) {
-      const sentences = line.split(/(?<=[.!?]["')\]]?)\s+(?=["'(\[]?[\p{Lu}\p{N}$£€])/u);
+      const sentences = line.split(/(?<=[.!?]["')\]]?)\s+(?=["'(\[]?[\p{Lu}\p{N}$£€])|(?<=[۔؟।。！？])\s*/u);
       let cur = "";
       for (let sen of sentences) {
         while (sen.length > 220) {                       // a very long sentence: break at a comma
@@ -117,7 +198,18 @@
     const parts = chunks(lines);
     for (const [i, piece] of parts.entries()) {
       const u = new SpeechSynthesisUtterance(piece);
-      if (voice) { u.voice = voice; u.lang = voice.lang; }
+      const code = scriptLang(piece) || (lang !== "auto" ? lang : "en");
+      const v = voiceFor(code);
+      if (v) { u.voice = v; u.lang = v.lang; }
+      else if (code !== "en") {
+        // no voice for this language on this PC: say so once, and don't read it in the wrong accent
+        if (!missingVoice.has(code)) {
+          missingVoice.add(code);
+          window.toastFromCity?.(`🔇 No ${LANGS[code]?.name || code} voice on this PC. Add one: Windows Settings → Time & language → Speech → Add voices (or use the Edge browser, which has online voices).`);
+        }
+        if (i === parts.length - 1) { onDone?.(); afterSpeech(); }
+        continue;
+      }
       u.rate = 1.03; u.pitch = 0.95;
       pending++;
       setUi();
@@ -156,7 +248,7 @@
     if (listening) return;
     if (oneShot) onceHeard = oneShot;
     rec = new SR();
-    rec.lang = navigator.language || "en-US";
+    rec.lang = (LANGS[lang] && LANGS[lang].tag) || navigator.language || "en-US";
     rec.interimResults = true;
     rec.continuous = false;
     const target = onceHeard ? $("hello-input") : $("input");
@@ -386,7 +478,8 @@
   }
 
   function greet(isNew) {
-    const text = isNew ? `Nice to meet you, ${userName}! How may I help you?` : `Hello ${userName}! How may I help you?`;
+    const text = LANGS[lang]?.hello ? LANGS[lang].hello.replace("{n}", userName)
+      : isNew ? `Nice to meet you, ${userName}! How may I help you?` : `Hello ${userName}! How may I help you?`;
     window.addLalaLine?.(text);
     window.lalaAvatar?.gesture("wave");
     talk = $("hello-talk").checked && !!SR;

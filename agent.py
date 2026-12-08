@@ -419,6 +419,30 @@ were given or a tool returned in this conversation. Otherwise it's your own gene
 """.strip()
 
 
+# The 🌍 language menu. Names in English with the language's own name, so the model knows the script to use.
+LANGUAGES = {
+    "en": "English", "ur": "Urdu (اردو), in Urdu script", "hi": "Hindi (हिन्दी), in Devanagari script",
+    "ko": "Korean (한국어), in Hangul", "ar": "Arabic (العربية)", "pa": "Punjabi (ਪੰਜਾਬੀ), in Gurmukhi script",
+    "bn": "Bengali (বাংলা)", "fa": "Persian (فارسی)", "ta": "Tamil (தமிழ்)", "tr": "Turkish (Türkçe)",
+    "es": "Spanish (español)", "fr": "French (français)", "de": "German (Deutsch)", "it": "Italian (italiano)",
+    "pt": "Portuguese (português)", "ru": "Russian (русский)", "id": "Indonesian (Bahasa Indonesia)",
+    "zh": "Simplified Chinese (中文)", "ja": "Japanese (日本語)",
+}
+
+
+def language_block(code: str) -> str:
+    if code in LANGUAGES and code != "en":
+        lang = LANGUAGES[code]
+        return (f"## Language\nAlways reply in {lang}, naturally, like a native speaker (Lala is a guy: use "
+                "masculine forms for yourself where the language has them). Keep names, places and brands as "
+                "they are. Tool inputs such as search queries can be in English when that finds more.")
+    if code == "en":
+        return "## Language\nReply in English."
+    return ("## Language\nReply in the language the user writes in (Urdu in Urdu script, Hindi in Devanagari, "
+            "Korean in Hangul, and so on). If they mix languages, use the main one. Lala is a guy: use masculine "
+            "forms for yourself where the language has them.")
+
+
 def local_groups(state: "AgentState", text: str) -> set[str]:
     groups = {g for g, rx in LOCAL_ROUTES.items() if rx.search(text)}
     groups |= router.intents(text, groups)          # "web" / "wiki"
@@ -439,7 +463,7 @@ def _claude_trace(message: Any) -> dict:
 
 def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: bool = False,
                 account: Any = None, market: Any = None, brain: str = "claude",
-                trade_session: bool = False, world: str = "real") -> Iterator[dict[str, Any]]:
+                trade_session: bool = False, world: str = "real", language: str = "auto") -> Iterator[dict[str, Any]]:
     """Run one mission and yield UI events as the agent works.
 
     brain: "claude" (Claude API) or "local" (a free model running in Ollama on this computer).
@@ -520,6 +544,7 @@ def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: 
     if is_lala and mem.prompt_block():
         system += f"\n\n{mem.prompt_block()}"
     system += f"\n\n{HONEST_SOURCES}"
+    system += f"\n\n{language_block(language)}"
     if not online:
         system += f"\n\n{OFFLINE}"
     elif not lean:

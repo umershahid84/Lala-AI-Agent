@@ -191,6 +191,16 @@ pointer, his eyebrows and cheeks move, and his mouth changes shape and moves whe
 - **🎤 Talk mode (hands-free):** tap the mic, speak, and Lala answers out loud, then listens again.
   Say **"yes" / "let's go"** or **"no" / "cancel"** to answer a trip card, and **"stop listening"** to end.
   Tap the mic while he's talking to interrupt him.
+- **🌍 Languages:** the language menu under Lala: **Auto** (he replies in whatever language you write or speak in) or a
+  fixed one: Urdu, Hindi, Korean, Arabic, Punjabi, Bengali, Persian, Tamil, Turkish, Spanish, French, German,
+  Italian, Portuguese, Russian, Indonesian, Chinese or Japanese. He answers in it, 🎤 listens in it, greets you in it
+  and speaks with a voice for it (in Auto he picks the voice from each reply's script). Urdu, Arabic and Persian
+  display right-to-left. **He needs a voice for the language installed:** Windows Settings → Time & language →
+  Speech → **Add voices** (e.g. Urdu, Hindi, Korean), or use the **Edge** browser, which has online voices for many
+  languages. Without one he shows the text and tells you which voice is missing. How well he writes a language
+  depends on the brain: Claude handles all of them well; small local models are best at the big languages.
+- **In the background:** Lala keeps working when his window is behind another one: answers appear straight away
+  (no typing animation while you can't see them) and the window title shows **"(1) 💬 Lala replied"**.
 - **His voice:** pick any voice installed on your computer under his avatar (he picks a male English voice
   by default), or untick **🔊 Speak** to keep him quiet.
 - **🔁 Hear it again:** every answer has a small 🔁 button next to Lala's name. Click it and he reads that
