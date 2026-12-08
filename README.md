@@ -165,7 +165,11 @@ pointer, his eyebrows and cheeks move, and his mouth changes shape and moves whe
 - Click him for a surprise.
 - **Sounds:** his moves make little noises: a laugh when he giggles, a *boing* when he jumps, a beat when he
   dances, a whoosh when he spins, a "ta-da" when he celebrates, a "hel-lo" when he waves, and softer sounds
-  for nods, shrugs, thumbs-up and more. They're made live by the browser (no sound files, works offline). Clicking
+  for nods, shrugs, thumbs-up and more. They're made live by the browser (no sound files, works offline).
+  **For a real person's laugh**, put a short laugh recording in `static\sounds\` named `laugh.mp3` (or `.m4a`,
+  `.ogg`, `.wav`): your own (Windows' **Sound Recorder** app saves `.m4a`), or a free one such as the "man laughing"
+  sounds on [Pixabay](https://pixabay.com/sound-effects/search/man%20laughing/). Lala uses it for his laugh
+  instead of the synthesized one (long clips fade out after about 3 seconds). Refresh the page after adding it. Clicking
   him plays them at full volume, events (badges, 👍) softly, and his idle fidgets stay quiet. Untick
   **🔔 Sounds** under him to turn them off.
 
