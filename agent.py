@@ -406,9 +406,16 @@ LOCAL_ROUTES = {
 
 OFFLINE = """
 ## The internet is switched off
-The user has switched the internet off. You can't search the web or look up real places, routes, prices or
-live market data. When a request needs any of that, say so in one short sentence (they can tick 🌐 Allow
-internet) and help as well as you can offline. Offline Wikipedia, the user's files and your memory still work.
+The user has switched the internet off. You can't search the web, make pictures online or look up real places,
+routes, prices or live market data. When a request needs any of that, say so in one short sentence (they can
+tick 🌐 Allow internet) and help as well as you can offline.
+""".strip()
+# Never pass off general knowledge as a looked-up source.
+HONEST_SOURCES = """
+## Sources
+Only say something comes from Wikipedia, the web, a website or the user's files when it is in the text you
+were given or a tool returned in this conversation. Otherwise it's your own general knowledge: say so plainly
+(e.g. "from what I know…"), never "Wikipedia says".
 """.strip()
 
 
@@ -512,6 +519,7 @@ def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: 
                    "encouragement, now and then), not in every sentence.")
     if is_lala and mem.prompt_block():
         system += f"\n\n{mem.prompt_block()}"
+    system += f"\n\n{HONEST_SOURCES}"
     if not online:
         system += f"\n\n{OFFLINE}"
     elif not lean:

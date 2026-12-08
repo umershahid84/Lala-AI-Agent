@@ -85,7 +85,8 @@ def prefetch(text: str, groups: set[str], library: bool) -> tuple[str, list[dict
         else:
             notes.append("This question needs current information from the web, but the user has switched the internet "
                          "off. Say that in one short sentence (they can tick 🌐 Allow internet), then answer from "
-                         "Wikipedia or what you know, saying it may be out of date.")
+                         + ("the offline Wikipedia text above (if any) or " if wiki.status()["available"] else "")
+                         + "what you know, saying it's general knowledge that may be out of date.")
 
     # encyclopedic facts from offline Wikipedia (also a quiet try for any other real question)
     question = text.strip().endswith("?") and len(text.split()) >= 3
@@ -122,7 +123,8 @@ def prefetch(text: str, groups: set[str], library: bool) -> tuple[str, list[dict
         import images
         if not images.local_running():
             notes.append("Making pictures needs the internet here (no local Stable Diffusion is running), and the "
-                         "user has switched it off. Say so briefly.")
+                         "user has switched it off. Say so in one or two sentences (they can tick 🌐 Allow internet) "
+                         "and don't make anything up instead.")
 
     if not parts and not notes:
         return "", events, want
