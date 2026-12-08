@@ -140,12 +140,20 @@ def _tool_specs(tools: list[Any]) -> tuple[list[dict], dict[str, Any]]:
     return specs, by_name
 
 
+_no_tools: set[str] = set()          # models whose chat format can't take tools (some home-made ones)
+
+
 def _request(messages: list[dict], specs: list[dict], think: bool) -> dict:
-    body: dict[str, Any] = {"model": LOCAL_MODEL, "messages": messages, "tools": specs, "stream": True,
-                            "keep_alive": KEEP_ALIVE,
+    body: dict[str, Any] = {"model": LOCAL_MODEL, "messages": messages, "stream": True, "keep_alive": KEEP_ALIVE,
                             "options": {"num_ctx": LOCAL_CTX, "num_predict": MAX_TOKENS, "repeat_penalty": 1.1}}
+    if specs and LOCAL_MODEL not in _no_tools:
+        body["tools"] = specs
+    # Thinking models (Qwen 3.5, models fine-tuned on reasoning…) would otherwise write a long "thinking
+    # process" before every answer, which takes minutes on a PC without a graphics card: say no explicitly.
     if think:
         body["think"] = True
+    elif _think_supported.get(LOCAL_MODEL, True):
+        body["think"] = False
     return body
 
 
@@ -158,8 +166,15 @@ def _chat_stream(messages: list[dict], specs: list[dict], cancel: Any = None) ->
                           timeout=httpx.Timeout(900, connect=5)) as r:
             if r.status_code >= 400:
                 text = r.read().decode(errors="replace")
-                if r.status_code == 400 and think and "think" in text.lower():
-                    _think_supported[LOCAL_MODEL] = False  # model can't "think": ask again without it
+                if r.status_code == 400 and "think" in text.lower() and _think_supported.get(LOCAL_MODEL, True):
+                    _think_supported[LOCAL_MODEL] = False  # model has no thinking switch: ask again without it
+                    yield from _chat_stream(messages, specs, cancel)
+                    return
+                if r.status_code == 400 and "tools" in text.lower() and specs and LOCAL_MODEL not in _no_tools:
+                    # e.g. a home-made model whose chat format has no tools: answer without them (the router's
+                    # Wikipedia / web / library lookups still reach it in the prompt)
+                    _no_tools.add(LOCAL_MODEL)
+                    log.warning("Local brain: %s can't use tools; answering without them", LOCAL_MODEL)
                     yield from _chat_stream(messages, specs, cancel)
                     return
                 if r.status_code == 404:
