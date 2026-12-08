@@ -214,9 +214,16 @@ def mission(req: MissionRequest) -> StreamingResponse:
         raise HTTPException(400, "bad effort")
     if req.brain not in ("claude", "local"):
         raise HTTPException(400, "bad brain")
+    # Pressed Stop and asked again straight away: give the stopping answer a few seconds to finish
+    for _ in range(40):
+        with _lock:
+            st = _running.get(req.player_id)
+            if req.player_id not in _busy or not (st and st.cancel.is_set()):
+                break
+        time.sleep(0.2)
     with _lock:
         if req.player_id in _busy:
-            raise HTTPException(409, "agent is already on a mission")
+            raise HTTPException(409, "Lala is still finishing the last answer. Press ⏹ Stop, then ask again.")
         _busy.add(req.player_id)
     # A trade session always runs as Lala with a clean slate; chat keeps its own history.
     state = AgentState(personality="lala") if req.trade_session else player(req.player_id)

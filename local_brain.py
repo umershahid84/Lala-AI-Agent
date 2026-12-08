@@ -23,9 +23,13 @@ plain request -> run tools -> repeat loop over Ollama's /api/chat endpoint.
 from __future__ import annotations
 
 import json
+import socket
+import http.client
 import logging
 import os
+import threading
 from typing import Any, Iterator
+from urllib.parse import urlsplit
 
 import httpx
 from anthropic.lib.tools import ToolError
@@ -157,55 +161,99 @@ def _request(messages: list[dict], specs: list[dict], think: bool) -> dict:
     return body
 
 
+def _open_chat(body: dict) -> Any:
+    """Start a streaming /api/chat request with Python's own HTTP client, which gives direct access to the
+    network connection from the very start (so Stop can cut it even before Ollama has sent anything back)."""
+    u = urlsplit(OLLAMA_URL)
+    https = u.scheme == "https"
+    cls = http.client.HTTPSConnection if https else http.client.HTTPConnection
+    conn = cls(u.hostname or "localhost", u.port or (443 if https else 80), timeout=900)
+    conn.request("POST", (u.path or "").rstrip("/") + "/api/chat", body=json.dumps(body).encode(),
+                 headers={"Content-Type": "application/json"})
+    return conn
+
+
 def _chat_stream(messages: list[dict], specs: list[dict], cancel: Any = None) -> Iterator[tuple[str, Any]]:
     """Stream one model reply. Yields ("delta", text) while the answer is being written, then
-    ("message", full_message). Streaming lets the UI show words as soon as they're generated."""
+    ("message", full_message). Streaming lets the UI show words as soon as they're generated.
+    Stop (cancel) cuts the connection at once, also while the model is still reading the prompt, which on
+    a PC without a graphics card can take a minute: Ollama notices and stops working on it."""
     think = THINK and _think_supported.get(LOCAL_MODEL, True)
+    stopped = lambda: cancel is not None and cancel.is_set()
+    finished = threading.Event()
+    conn = None
+    content, thinking, calls = [], [], []
     try:
-        with httpx.stream("POST", f"{OLLAMA_URL}/api/chat", json=_request(messages, specs, think),
-                          timeout=httpx.Timeout(900, connect=5)) as r:
-            if r.status_code >= 400:
-                text = r.read().decode(errors="replace")
-                if r.status_code == 400 and "think" in text.lower() and _think_supported.get(LOCAL_MODEL, True):
-                    _think_supported[LOCAL_MODEL] = False  # model has no thinking switch: ask again without it
-                    yield from _chat_stream(messages, specs, cancel)
-                    return
-                if r.status_code == 400 and "tools" in text.lower() and specs and LOCAL_MODEL not in _no_tools:
-                    # e.g. a home-made model whose chat format has no tools: answer without them (the router's
-                    # Wikipedia / web / library lookups still reach it in the prompt)
-                    _no_tools.add(LOCAL_MODEL)
-                    log.warning("Local brain: %s can't use tools; answering without them", LOCAL_MODEL)
-                    yield from _chat_stream(messages, specs, cancel)
-                    return
-                if r.status_code == 404:
-                    raise LocalBrainError(f"The model '{LOCAL_MODEL}' isn't installed. Run `ollama pull {LOCAL_MODEL}`.")
-                raise LocalBrainError(f"Ollama error {r.status_code}: {text[:200]}")
-            content, thinking, calls = [], [], []
-            for line in r.iter_lines():
-                if cancel is not None and cancel.is_set():
-                    yield "stopped", None  # leaving the `with` closes the connection; Ollama stops too
-                    return
-                if not line.strip():
-                    continue
-                chunk = json.loads(line)
-                if chunk.get("error"):
-                    raise LocalBrainError(f"Ollama error: {chunk['error']}")
-                msg = chunk.get("message") or {}
-                if msg.get("content"):
-                    content.append(msg["content"])
-                    yield "delta", msg["content"]
-                if msg.get("thinking"):
-                    thinking.append(msg["thinking"])
-                if msg.get("tool_calls"):
-                    calls.extend(msg["tool_calls"])
-                if chunk.get("done"):
-                    break
-    except httpx.ConnectError as err:
-        raise LocalBrainError(
-            f"Can't reach Ollama at {OLLAMA_URL}. Start the Ollama app, and make sure you've run "
-            f"`ollama pull {LOCAL_MODEL}`.") from err
-    except httpx.TimeoutException as err:
-        raise LocalBrainError("The local model took too long to answer. Try a smaller model.") from err
+        conn = _open_chat(_request(messages, specs, think))
+        if cancel is not None:
+            def watch() -> None:
+                while not finished.is_set():
+                    if cancel.wait(0.3):
+                        try:
+                            conn.sock.shutdown(socket.SHUT_RDWR)   # wakes up the waiting read right away
+                        except Exception:
+                            pass
+                        return
+            threading.Thread(target=watch, daemon=True, name="ollama-stop-watch").start()
+        resp = conn.getresponse()
+        if resp.status >= 400:
+            text = resp.read().decode(errors="replace")
+            if resp.status == 400 and "think" in text.lower() and _think_supported.get(LOCAL_MODEL, True):
+                _think_supported[LOCAL_MODEL] = False  # model has no thinking switch: ask again without it
+                finished.set()
+                yield from _chat_stream(messages, specs, cancel)
+                return
+            if resp.status == 400 and "tools" in text.lower() and specs and LOCAL_MODEL not in _no_tools:
+                # e.g. a home-made model whose chat format has no tools: answer without them (the router's
+                # Wikipedia / web / library lookups still reach it in the prompt)
+                _no_tools.add(LOCAL_MODEL)
+                log.warning("Local brain: %s can't use tools; answering without them", LOCAL_MODEL)
+                finished.set()
+                yield from _chat_stream(messages, specs, cancel)
+                return
+            if resp.status == 404:
+                raise LocalBrainError(f"The model '{LOCAL_MODEL}' isn't installed. Run `ollama pull {LOCAL_MODEL}`.")
+            raise LocalBrainError(f"Ollama error {resp.status}: {text[:200]}")
+        for raw in resp:
+            if stopped():
+                yield "stopped", None
+                return
+            line = raw.strip()
+            if not line:
+                continue
+            chunk = json.loads(line)
+            if chunk.get("error"):
+                raise LocalBrainError(f"Ollama error: {chunk['error']}")
+            msg = chunk.get("message") or {}
+            if msg.get("content"):
+                content.append(msg["content"])
+                yield "delta", msg["content"]
+            if msg.get("thinking"):
+                thinking.append(msg["thinking"])
+            if msg.get("tool_calls"):
+                calls.extend(msg["tool_calls"])
+            if chunk.get("done"):
+                break
+        if stopped():
+            yield "stopped", None
+            return
+    except LocalBrainError:
+        raise
+    except (OSError, http.client.HTTPException, ValueError) as err:
+        if stopped():
+            yield "stopped", None           # we cut the connection ourselves: Stop was pressed
+            return
+        if isinstance(err, (socket.timeout, TimeoutError)):
+            raise LocalBrainError("The local model took too long to answer. Try a smaller model.") from err
+        if isinstance(err, (ConnectionRefusedError, socket.gaierror)) or conn is None or conn.sock is None:
+            raise LocalBrainError(
+                f"Can't reach Ollama at {OLLAMA_URL}. Start the Ollama app, and make sure you've run "
+                f"`ollama pull {LOCAL_MODEL}`.") from err
+        raise LocalBrainError(f"Lost the connection to Ollama ({type(err).__name__}). Try again.") from err
+    finally:
+        finished.set()
+        if conn is not None:
+            conn.close()
     out: dict[str, Any] = {"role": "assistant", "content": "".join(content)}
     if thinking:
         out["thinking"] = "".join(thinking)
@@ -344,5 +392,7 @@ def run_local(state: Any, system: str, tools: list[Any], user_text: str, max_ste
         trace.extend(results)
     else:
         yield {"type": "say", "text": "*yawns* ...out of energy for this mission! Ask me to keep going."}
-    history.extend(turn)
+    # a question stopped before Lala answered anything isn't kept (it would be sent again with the next one)
+    if not (state.cancel.is_set() and not any(m.get("role") == "assistant" for m in turn)):
+        history.extend(turn)
     del history[:-HISTORY_LIMIT]
