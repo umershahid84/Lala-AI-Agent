@@ -38,10 +38,12 @@ IMAGES_DIR = DATA_DIR / "images"
 BACKEND = os.environ.get("LALA_IMAGE_BACKEND", "auto").strip().lower()
 SD_URL = os.environ.get("LALA_SD_URL", "http://127.0.0.1:7860").rstrip("/")
 ONLINE_OK = os.environ.get("LALA_IMAGE_ONLINE", "1") != "0"
-POLLINATIONS_KEY = os.environ.get("POLLINATIONS_API_KEY", "").strip()
+def pollinations_key() -> str:
+    return netguard.user_env("POLLINATIONS_API_KEY")
 # Microsoft MAI-Image 2.7: free with a key, made for realistic photos (clear faces). If it's down or says
 # no, Lala tries Z-Image Turbo, then FLUX schnell.
-ONLINE_MODEL = os.environ.get("LALA_IMAGE_MODEL", "microsoft/mai-image-2.7").strip()
+def online_model() -> str:
+    return netguard.user_env("LALA_IMAGE_MODEL", "microsoft/mai-image-2.7")
 BACKUP_MODELS = ["zimage", "flux"]
 # extra words that help the online models draw clear faces and details
 QUALITY = "sharp focus, highly detailed, clear natural faces, realistic eyes, professional quality"
@@ -111,7 +113,7 @@ def _fetch(url: str, headers: dict, model: str) -> bytes:
                              "enter.pollinations.ai, or remove it to use the basic free model.")
         last = f"said no (error {r.status_code})"
         if r.status_code == 402:
-            if not POLLINATIONS_KEY:
+            if not pollinations_key():
                 msg = ("Pollinations' free no-key service is turning requests away right now. Try again in a "
                        "minute, or add a free API key from enter.pollinations.ai (POLLINATIONS_API_KEY) for the "
                        "reliable service and much better pictures.")
@@ -138,21 +140,22 @@ def _online(prompt: str, w: int, h: int) -> bytes:
                          "PC still works offline.)")
     text = quote(f"{prompt[:850]}, {QUALITY}")
     seed = random.randint(1, 10**9)
-    if not POLLINATIONS_KEY:
+    key, chosen = pollinations_key(), online_model()
+    if not key:
         _last_model[0] = "basic (no key)"
         return _fetch(f"https://image.pollinations.ai/prompt/{text}?width={w}&height={h}&nologo=true&safe=true"
                       f"&seed={seed}", {}, "basic")
     # the better models need a (free) account key; if the chosen model is down or says no, try the backups
-    headers = {"Authorization": f"Bearer {POLLINATIONS_KEY}"}
+    headers = {"Authorization": f"Bearer {key}"}
     err: ImageError | None = None
-    for model in dict.fromkeys([ONLINE_MODEL, *BACKUP_MODELS]):
+    for model in dict.fromkeys([chosen, *BACKUP_MODELS]):
         url = (f"https://gen.pollinations.ai/image/{text}?model={quote(model)}"
                f"&width={w}&height={h}&nologo=true&safe=true&seed={seed}")
         try:
             data = _fetch(url, headers, model)
             _last_model[0] = model
-            if model != ONLINE_MODEL:
-                log.info("Pictures: %s didn't work, made it with %s instead", ONLINE_MODEL, model)
+            if model != chosen:
+                log.info("Pictures: %s didn't work, made it with %s instead", chosen, model)
             return data
         except ImageError as e:
             if not getattr(e, "model_problem", False):
@@ -210,4 +213,4 @@ def make_image_tools(emit) -> list[Any]:
 def status() -> dict[str, Any]:
     b = backend()
     return {"backend": b, "local_url": SD_URL, "local_running": local_running(), "online_allowed": ONLINE_OK,
-            "online_model": ONLINE_MODEL if POLLINATIONS_KEY else "basic (no key)"}
+            "online_model": online_model() if pollinations_key() else "basic (no key)"}

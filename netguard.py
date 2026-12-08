@@ -55,6 +55,25 @@ def pictures_allowed() -> bool:
         return bool(_load().get("online_pictures", True))
 
 
+def user_env(name: str, default: str = "") -> str:
+    """An environment setting such as POLLINATIONS_API_KEY. If this program's terminal doesn't have it (a
+    terminal opened before `setx`, e.g. VS Code's), read the value Windows saved for the user directly, so a
+    new key works without restarting anything."""
+    import os
+    import sys
+    value = os.environ.get(name, "").strip()
+    if value:
+        return value
+    if sys.platform == "win32":
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as k:
+                value = str(winreg.QueryValueEx(k, name)[0]).strip()
+        except OSError:
+            value = ""
+    return value or default
+
+
 def get_setting(key: str, default=None):
     with _lock:
         return _load().get(key, default)

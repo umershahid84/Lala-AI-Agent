@@ -58,8 +58,9 @@ def chosen() -> tuple[str, str]:
     menu = (netguard.get_setting("local_model") or "").strip()
     if menu:
         return menu, "menu"
-    if CHOSEN_MODEL:
-        return CHOSEN_MODEL, "env"
+    env = netguard.user_env("LALA_LOCAL_MODEL")
+    if env:
+        return env, "env"
     return "", "auto"
 
 
