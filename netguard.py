@@ -47,5 +47,20 @@ def set_allowed(on: bool) -> bool:
     return bool(on)
 
 
+def get_setting(key: str, default=None):
+    with _lock:
+        return _load().get(key, default)
+
+
+def set_setting(key: str, value) -> None:
+    with _lock:
+        data = _load()
+        data[key] = value
+        DATA_DIR.mkdir(exist_ok=True)
+        tmp = SETTINGS_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, indent=1))
+        tmp.replace(SETTINGS_FILE)
+
+
 def off_message(what: str) -> str:
     return OFF_HINT.format(what=what)

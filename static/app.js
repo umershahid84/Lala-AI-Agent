@@ -542,15 +542,34 @@ async function checkBrains() {
       window.deskSaveSettings?.();
     }
     if (!l.available) {
-      opt.textContent = "🏠 Free local model (Ollama not running)";
-      opt.title = `Install Ollama from ollama.com, then run: ollama pull ${l.model}`;
+      opt.textContent = "🏠 Free local (Ollama not running)";
+      opt.title = `Install Ollama from ollama.com and start it, then run: ollama pull ${l.model}`;
     } else if (!l.installed) {
-      opt.textContent = `🏠 Free local model (run: ollama pull ${l.model})`;
+      opt.textContent = `🏠 Free local (model ${l.model} not installed)`;
     } else {
-      opt.textContent = `🏠 Free local · ${l.model}${l.cpu_only ? " (no GPU: slow)" : ""}`;
+      opt.textContent = `🏠 Free local · ${l.model.replace(/:latest$/, "")}${l.cpu_only ? " (no GPU: slow)" : ""}`;
     }
+    // the Model menu: every chat model you have in Ollama
+    const pick = $("local-model");
+    const models = l.chat_models || [];
+    pick.innerHTML = `<option value="">Automatic${l.chosen_by === "auto" && l.installed ? ` (${escapeHtml(l.model)})` : ""}</option>` +
+      models.map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(m.replace(/:latest$/, ""))}</option>`).join("");
+    const current = l.chosen_by === "auto" ? "" : models.find((m) => m === l.model || m === `${l.model}:latest`) || "";
+    pick.value = current;
+    $("model-pick").classList.toggle("hidden", $("brain").value !== "local" || !l.available || !models.length);
   } catch {}
 }
+$("local-model").addEventListener("change", async () => {
+  const model = $("local-model").value;
+  try {
+    const res = await fetch("/api/settings/local-model", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model }) });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.detail);
+    toast(`🏠 Free brain: ${model ? model.replace(/:latest$/, "") : "automatic (" + body.model + ")"} — loading it…`);
+  } catch (err) { toast("⚠️ " + err.message); }
+  checkBrains();
+});
 
 function addFeedback(turnId) {
   const msgs = $("feed").querySelectorAll(".msg.agent");

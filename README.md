@@ -114,7 +114,7 @@ Check one with `echo $env:NAME`. Remove a permanent one with
 | Setting | What it does | Example |
 |---|---|---|
 | `ANTHROPIC_API_KEY` | your Claude API key (only for the ☁️ Claude brain) | `setx ANTHROPIC_API_KEY "sk-ant-..."` |
-| `LALA_LOCAL_MODEL` | the Ollama model the free brain uses (otherwise picked automatically) | `setx LALA_LOCAL_MODEL "lala"` |
+| `LALA_LOCAL_MODEL` | the Ollama model the free brain uses, if nothing is picked in the app's **Model** menu (easier) | `setx LALA_LOCAL_MODEL "lala"` |
 | `POLLINATIONS_API_KEY` | free key for much better online pictures ([🎨 pictures](#-lala-makes-pictures)) | `setx POLLINATIONS_API_KEY "sk_..."` |
 | `LALA_IMAGE_MODEL` | which online picture model to use (default `microsoft/mai-image-2.7`) | `setx LALA_IMAGE_MODEL "zimage"` |
 | `LALA_WIKI_ZIM` | a Wikipedia `.zim` file somewhere else than `data\wikipedia\` | `setx LALA_WIKI_ZIM "D:\Wikipedia\wikipedia_en_all_nopic_2026-06.zim"` |
@@ -221,7 +221,9 @@ Pick Lala's brain in the top bar:
    - Graphics card with 24 GB, or 32 GB+ RAM: `ollama pull muse-glimmer` (18 GB, tuned for tool use)
    - Older models such as `qwen3:8b` or `llama3.1:8b` also work. To force a specific one, set `LALA_LOCAL_MODEL`.
    - `:cloud` models are not free (they use Ollama credits); Lala never picks one unless you set it yourself.
-3. Restart `python app.py` and choose **🏠 Free local model** in the Brain menu (it shows whether Ollama is running).
+3. Restart `python app.py` and choose **🏠 Free local** in the **Brain** menu (it shows whether Ollama is running).
+   A **Model** menu appears next to it, listing every model you have in Ollama (including your own, like `lala`):
+   pick one and Lala uses it from then on (remembered across restarts). **Automatic** lets him choose.
 
 **Speed.** Local models run on your own computer, so speed depends on it (a graphics card helps a lot;
 check with `ollama ps` while Lala is answering: "GPU" is fast, "CPU" is slow). To keep him quick, the free brain:
