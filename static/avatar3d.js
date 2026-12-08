@@ -3,6 +3,7 @@
 // talking/listening/working states, idle life (breathing, blinking, looking at your pointer) and little
 // floating props (thought bubble, ?, !, Zzz, tears, sparkles, hearts, notes). All original, built from boxes.
 import * as THREE from "three";
+import { loadModelAvatar } from "./avatar-model.js";
 
 const C = { hoodie: 0x2f9bff, hoodieDark: 0x2378cc, pants: 0x1f2a44, cap: 0xff8c1a, capDark: 0xd9700f, skin: 0xe0ac80,
   skinDark: 0xc9946a, hair: 0x2b1d14, shoes: 0xf2f2f2, sole: 0x9aa0ab, shades: 0x101014, eyeWhite: 0xffffff, pupil: 0x1a1a22,
@@ -131,6 +132,8 @@ class Avatar3D {
     const key = new THREE.DirectionalLight(0xfff0dd, 1.9); key.position.set(3, 5, 6); this.scene.add(key);
     const rim = new THREE.DirectionalLight(0x9f7aff, 1.2); rim.position.set(-4, 3, -4); this.scene.add(rim);
     this.build();
+    // your own character (static/avatar/lala.fbx, e.g. from MakeHuman) replaces the blocky Lala when it's there
+    loadModelAvatar(this).catch((err) => console.warn("Lala avatar: couldn't load the model file", err));
     new ResizeObserver(() => this.resize()).observe(this.host);
     this.resize();
     window.addEventListener("pointermove", (e) => { this.pointer = { x: e.clientX, y: e.clientY, t: performance.now() }; });
@@ -407,8 +410,8 @@ class Avatar3D {
       pose.headX += Math.sin(t * 5.1) * 0.04; pose.headZ += Math.sin(t * 3.7) * 0.03;
       if (!busy) { pose.rEl += Math.sin(t * 4.2) * 0.25 - 0.3; pose.rShX -= 0.2; }
     }
-    this.apply(pose, breathe);
-    this.drawMouth(pose.mouth, open);
+    if (this.model) this.model.apply(pose, open);
+    else { this.apply(pose, breathe); this.drawMouth(pose.mouth, open); }
     this.updateProps(props, t);
     this.renderer.render(this.scene, this.camera);
   }
@@ -437,7 +440,7 @@ class Avatar3D {
 
   updateProps(on, t) {
     const head = new THREE.Vector3(); this.head.getWorldPosition(head);
-    const top = head.clone().add(new THREE.Vector3(0, 1.45, 0));
+    const top = head.clone().add(new THREE.Vector3(0, this.propTop ?? 1.45, 0));
     for (const [name, sprites] of Object.entries(this.props)) {
       const show = on.has(name);
       sprites.forEach((s, i) => {

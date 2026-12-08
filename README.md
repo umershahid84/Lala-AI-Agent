@@ -174,6 +174,25 @@ pointer, his eyebrows and cheeks move, and his mouth changes shape and moves whe
   him plays them at full volume, events (badges, 👍) softly, and his idle fidgets stay quiet. Untick
   **🔔 Sounds** under him to turn them off.
 
+## 🧍 Your own 3D Lala (MakeHuman)
+
+You can replace the blocky Lala with a realistic character you design in [MakeHuman](http://www.makehumancommunity.org)
+(free, open source; what you export is yours to use, CC0):
+
+1. **Design him:** in MakeHuman, set gender to male and shape the body and face with the sliders (**Modelling** tab);
+   pick eyes, eyebrows, hair and clothes (**Geometries** tab: e.g. a hoodie or t-shirt and jeans).
+2. **Give him a skeleton:** **Pose/Animate → Skeleton → Default** (this one includes a jaw for lip-sync), and
+   **Pose → None** (or *Tpose*), **Expression → None**.
+3. **Export:** **Files → Export → Mesh format: Filmbox (fbx)**, tick **Binary FBX**, name it `lala`, **…** to choose a
+   folder, then **Export**. MakeHuman writes `lala.fbx` and a `textures` folder next to it.
+4. **Put both** (`lala.fbx` and the `textures` folder) in the project's `static\avatar\` folder, and refresh the page
+   (Ctrl + F5). The left panel now shows your character.
+
+He does all of Lala's moves with your model (wave, nod, thinking pose, celebrate, dance, spin, looking at your
+pointer) and opens his jaw in time with his voice. MakeHuman models have no built-in facial expressions, so his
+moods show through body language and the floating icons rather than a smiling or frowning face. `lala.glb` /
+`lala.gltf` work too (e.g. Mixamo characters). Delete the file to get the blocky Lala back. Git ignores this folder.
+
 ## 🗣️ Talking with Lala (voice & names)
 
 - **Every startup** shows who uses Lala ("🙂 I'm Bhola", "➕ Someone new"). Pick yourself and Lala says
