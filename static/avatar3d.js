@@ -134,7 +134,7 @@ class Avatar3D {
     window.addEventListener("pointermove", (e) => { this.pointer = { x: e.clientX, y: e.clientY, t: performance.now() }; });
     renderer.domElement.addEventListener("click", () => {
       const fun = ["spin", "giggle", "dance", "wave", "celebrate", "hop"];
-      this.gesture(fun[Math.floor(Math.random() * fun.length)]);
+      this.gesture(fun[Math.floor(Math.random() * fun.length)], 1);    // clicked: with its sound, full volume
     });
     renderer.domElement.title = "Click me!";
     this.clock = new THREE.Clock();
@@ -327,14 +327,16 @@ class Avatar3D {
   setMood(m) {
     m = ALIASES[m] || m;
     if (!MOODS[m]) m = "happy";
-    if (m !== this.mood) { this.mood = m; this.gesture("hop"); }
+    if (m !== this.mood) { this.mood = m; this.gesture("hop", 0); }
   }
-  gesture(name) {
+  // volume: 0 = silent (idle fidgets, tool moves, mood changes), 1 = full (clicks); events default to soft
+  gesture(name, volume = 0.55) {
     if (!GESTURES[name]) return;
+    if (volume > 0) window.lalaSfx?.play(name, this.talking || this.lip ? volume * 0.4 : volume);
     this.gestures = this.gestures.filter((g) => g.name !== name);
     this.gestures.push({ name, t0: this.clock?.getElapsedTime() ?? 0 });
   }
-  toolUsed(tool) { const g = TOOL_GESTURE[tool]; if (g) this.gesture(g); }
+  toolUsed(tool) { const g = TOOL_GESTURE[tool]; if (g) this.gesture(g, 0); }
   // lip-sync with the speech engine: start of a spoken piece, each word it reports, and the end
   lipStart(text, rate = 1) { this.lip = { text: String(text), base: 0, t0: this.clock?.getElapsedTime() ?? 0, cps: 14.5 * rate }; }
   lipAt(charIndex) { if (this.lip) { this.lip.base = charIndex; this.lip.t0 = this.clock?.getElapsedTime() ?? 0; } }
@@ -384,7 +386,7 @@ class Avatar3D {
     if (this.blinkT >= 0) { const b = (t - this.blinkT) / 0.14; if (b > 1) this.blinkT = -1; else pose.eyeOpen *= Math.abs(1 - 2 * b) * 0.9 + 0.1; }
     if (t > this.nextIdle) {
       this.nextIdle = t + 10 + Math.random() * 10;
-      if (!busy && !this.working && !this.talking && this.mood !== "sleepy") this.gesture(["stretch", "nod", "hop", "search", "wave", "giggle"][Math.floor(Math.random() * 6)]);
+      if (!busy && !this.working && !this.talking && this.mood !== "sleepy") this.gesture(["stretch", "nod", "hop", "search", "wave", "giggle"][Math.floor(Math.random() * 6)], 0);
     }
     // talking: mouth moves, head bobs a little, hands help
     const talk = this.talking || t < this.talkUntil || !!this.lip;

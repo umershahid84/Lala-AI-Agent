@@ -163,6 +163,11 @@ pointer, his eyebrows and cheeks move, and his mouth changes shape and moves whe
   stores, points at directions, celebrates badges, good trades and arrivals, dances when you tap 👍, puts a hand
   to his ear while listening, and shrugs when you press Stop. His face also follows the tone of what he says.
 - Click him for a surprise.
+- **Sounds:** his moves make little noises: a laugh when he giggles, a *boing* when he jumps, a beat when he
+  dances, a whoosh when he spins, a "ta-da" when he celebrates, a "hel-lo" when he waves, and softer sounds
+  for nods, shrugs, thumbs-up and more. They're made live by the browser (no sound files, works offline). Clicking
+  him plays them at full volume, events (badges, 👍) softly, and his idle fidgets stay quiet. Untick
+  **🔔 Sounds** under him to turn them off.
 
 ## 🗣️ Talking with Lala (voice & names)
 
