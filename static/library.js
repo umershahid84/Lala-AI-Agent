@@ -13,7 +13,7 @@
     try { st = await (await fetch("/api/knowledge")).json(); } catch { return; }
     render(st);
     clearTimeout(timer);
-    const working = uploading || st.busy || st.files.some((f) => f.status === "reading");
+    const working = uploading || st.busy || st.files.some((f) => f.status === "reading") || /^checking/.test(st.wiki?.error || "");
     timer = setTimeout(refresh, working ? 2000 : 30000);
   }
 
