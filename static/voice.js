@@ -55,7 +55,11 @@
     const code = scriptLang(text) || (/[a-z]/i.test(String(text)) ? "en" : "");
     if (code && code !== usedLang) { usedLang = code; store.set("lala_heard_lang", code); }
   };
-  const listenTag = () => (lang !== "auto" ? LANGS[lang].tag : LANGS[usedLang]?.tag) || navigator.language || "en-US";
+  const triedAlt = new Set(), altTag = {};   // e.g. ur-PK not available in this browser: try ur-IN
+  const listenTag = () => {
+    const tag = (lang !== "auto" ? LANGS[lang].tag : LANGS[usedLang]?.tag) || navigator.language || "en-US";
+    return altTag[tag] || tag;
+  };
   // which language a piece of text is in, from its script (for "Auto")
   function scriptLang(text) {
     const t = String(text);
@@ -140,6 +144,9 @@
       loadVoices();
       if (LANGS[lang].hello) speak(LANGS[lang].hello.replace("{n}", userName || ""), null, { force: false });
       window.toastFromCity?.(lang === "auto" ? "🌍 Lala replies in the language you use" : `🌍 Lala now talks in ${LANGS[lang].name}`);
+      if (/Edg\//.test(navigator.userAgent) && lang !== "auto" && lang !== "en")
+        setTimeout(() => window.toastFromCity?.("🎤 Tip: Edge may not understand spoken " + LANGS[lang].name.split(" · ").pop() +
+          ". For talking in it, open Lala in Google Chrome."), 2500);
     });
   }
   const speakOn = () => $("speak-on")?.checked !== false;
@@ -305,6 +312,18 @@
     };
     rec.onerror = (e) => {
       listening = false;
+      if (e.error === "language-not-supported" || (e.error === "service-not-allowed" && rec.lang !== "en-US" && !/^en/i.test(rec.lang))) {
+        // this browser's speech service can't listen in this language
+        const alt = { "ur-PK": "ur-IN", "pa-IN": "pa-PK", "bn-IN": "bn-BD", "ta-IN": "ta-LK" }[rec.lang];
+        if (alt && !triedAlt.has(rec.lang)) { triedAlt.add(rec.lang); altTag[rec.lang] = alt; setUi(); setTimeout(() => startListening(), 300); return; }
+        talk = false;
+        const edge = /Edg\//.test(navigator.userAgent);
+        window.toastFromCity?.(`🎤 This browser can't listen in ${LANGS[lang]?.name || rec.lang}.` +
+          (edge ? " Open Lala in Google Chrome (http://localhost:8000): Chrome's speech recognition understands it." : " Try Google Chrome."));
+        setUi();
+        return;
+      }
+      if (e.error === "network") window.toastFromCity?.("🎤 Speech recognition needs an internet connection (the browser's speech service is online).");
       if (e.error === "not-allowed" || e.error === "service-not-allowed") {
         talk = false; onceHeard = null;
         window.toastFromCity?.("🎤 Microphone blocked: allow it in the browser's address bar.");
