@@ -78,6 +78,14 @@
     }
     return null;   // Latin script: the language chosen, or English
   }
+  // Which voice a piece of text needs: its script decides (Urdu script, Hangul…); Latin-script text is the chosen
+  // language only if that language is written in Latin letters (Spanish, Turkish…), otherwise it's English
+  const LATIN = new Set(["en", "es", "fr", "de", "it", "pt", "tr", "id"]);
+  function pieceLang(piece) {
+    const s = scriptLang(piece);
+    if (s) return s;
+    return lang !== "auto" && LATIN.has(lang) ? lang : "en";
+  }
   function voicesFor(code) {
     const all = synth ? synth.getVoices() : [];
     return all.filter((v) => v.lang.toLowerCase().replace("_", "-").startsWith(code)).sort((a, b) => scoreVoice(b) - scoreVoice(a));
@@ -119,8 +127,8 @@
     sel.classList.remove("hidden");
     sel.innerHTML = shown.length
       ? shown.map((v) => `<option ${v === current ? "selected" : ""}>${v.name.replace(/</g, "")}</option>`).join("")
-      : `<option value="">No ${LANGS[code]?.name || code} voice installed</option>`;
-    sel.title = shown.length ? "Lala's voice" : "Add a voice: Windows Settings → Time & language → Speech → Add voices";
+      : `<option value="">🌐 Lala's online ${LANGS[code]?.name.split(" · ").pop() || code} voice</option>`;
+    sel.title = shown.length ? "Lala's voice" : "No voice for this language in this browser: Lala uses Microsoft's online voice (needs 🌐 Allow internet)";
   }
   if (synth) { loadVoices(); synth.onvoiceschanged = loadVoices; }
   $("voice-select")?.addEventListener("change", (e) => {
@@ -240,9 +248,16 @@
     if (!synth || (!speakOn() && !opts.force) || !lines.length) { onDone?.(); afterSpeech(); return; }
     stopListening();
     const parts = chunks(lines);
+    // a language this browser has no voice for (e.g. Urdu in Chrome): the whole answer is read with Lala's online
+    // voice instead (made by the server), in order, piece by piece
+    const codeOf = pieceLang;
+    if (parts.some((piece) => codeOf(piece) !== "en" && !voiceFor(codeOf(piece)))) {
+      speakOnline(parts, codeOf, onDone);
+      return;
+    }
     for (const [i, piece] of parts.entries()) {
       const u = new SpeechSynthesisUtterance(piece);
-      const code = scriptLang(piece) || (lang !== "auto" ? lang : "en");
+      const code = pieceLang(piece);
       const v = voiceFor(code);
       if (v) { u.voice = v; u.lang = v.lang; }
       else if (code !== "en") {
@@ -277,9 +292,51 @@
       synth.speak(u);
     }
   }
+  // ------------------------------------------------------------ Lala's online voice (server-made speech)
+  let onlineGen = 0, onlineAudio = null, onlineWarned = false;
+  async function speakOnline(parts, codeOf, onDone) {
+    const gen = ++onlineGen;
+    pending += parts.length;
+    setUi();
+    // fetch the next piece while the current one plays, so there's no gap
+    const fetchAudio = (piece) => fetch(`/api/tts?lang=${encodeURIComponent(codeOf(piece))}&text=${encodeURIComponent(piece)}`)
+      .then(async (r) => { if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText); return r.blob(); });
+    let next = fetchAudio(parts[0]);
+    for (const [i, piece] of parts.entries()) {
+      let blob = null;
+      try { blob = await next; } catch (err) {
+        if (!onlineWarned) { onlineWarned = true; window.toastFromCity?.(`🔇 ${err.message}`); }
+      }
+      if (gen !== onlineGen) return;                         // Stop was pressed
+      if (i + 1 < parts.length) next = fetchAudio(parts[i + 1]);
+      if (blob) await new Promise((resolve) => {
+        const url = URL.createObjectURL(blob);
+        const a = new Audio(url);
+        onlineAudio = a;
+        const end = () => { window.lalaAvatar?.lipEnd(); URL.revokeObjectURL(url); resolve(); };
+        a.onplay = () => window.lalaAvatar?.lipStart(piece, 1);
+        a.onloadedmetadata = () => {                          // mouth moves at the real speed of this recording
+          const lip = window.lalaAvatar?.lip;
+          if (lip && a.duration > 0 && isFinite(a.duration)) lip.cps = piece.length / a.duration;
+        };
+        a.onended = end; a.onerror = end;
+        a.play().catch(end);
+      });
+      if (gen !== onlineGen) return;
+      pending = Math.max(0, pending - 1);
+      lastSpeechEnd = Date.now();
+      setUi();
+    }
+    onlineAudio = null;
+    onDone?.();
+    if (!pending) afterSpeech();
+  }
+
   function stopSpeaking() {
     window.lalaAvatar?.lipEnd();
     if (synth) synth.cancel();
+    onlineGen++;                                              // stop Lala's online voice too
+    if (onlineAudio) { try { onlineAudio.pause(); } catch {} onlineAudio = null; }
     pending = 0;
     setUi();
   }

@@ -17,11 +17,12 @@ from typing import Iterator
 
 from fastapi import FastAPI, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 import documents
+import tts
 import images
 import knowledge
 import netguard
@@ -412,6 +413,21 @@ def download_file(file_id: str, name: str) -> FileResponse:
              "pdf": "application/pdf", "mp4": "video/mp4"}
     return FileResponse(path, media_type=types.get(path.suffix[1:], "application/octet-stream"), filename=name,
                         content_disposition_type="inline" if path.suffix in (".pdf", ".mp4") else "attachment")
+
+
+@app.get("/api/tts")
+async def speak_online(text: str, lang: str = "ur") -> Response:
+    """Lala's voice for a language the browser has no voice for (Microsoft's neural voices via edge-tts)."""
+    try:
+        audio = await tts.speech(text, lang)
+    except tts.TTSError as err:
+        raise HTTPException(503, str(err)) from None
+    return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.get("/api/tts/status")
+def speak_online_status() -> dict:
+    return tts.status()
 
 
 @app.get("/api/images/{name}")

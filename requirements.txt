@@ -14,3 +14,4 @@ pillow>=10.0       # pictures in files, video frames
 imageio>=2.34      # slideshow videos
 imageio-ffmpeg>=0.5  # ffmpeg for videos (bundled, no separate install)
 numpy>=1.26
+edge-tts>=7.0       # Lala's voice for languages the browser has none for (e.g. Urdu in Chrome)
