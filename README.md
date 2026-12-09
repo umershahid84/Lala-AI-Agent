@@ -221,9 +221,9 @@ moods show through body language and the floating icons rather than a smiling or
   fixed one: Urdu, Hindi, Korean, Arabic, Punjabi, Bengali, Persian, Tamil, Turkish, Spanish, French, German,
   Italian, Portuguese, Russian, Indonesian, Chinese or Japanese. He answers in it, 🎤 listens in it, greets you in it
   and speaks with a voice for it (in Auto he picks the voice from each reply's script). Urdu, Arabic and Persian
-  display right-to-left. **He needs a voice for the language installed:** Windows Settings → Time & language →
-  Speech → **Add voices** (e.g. Urdu, Hindi, Korean), or use the **Edge** browser, which has online voices for many
-  languages. Without one he shows the text and tells you which voice is missing.
+  display right-to-left. **His voice:** he uses a voice installed in your browser when there is one; when there
+  isn't (e.g. Urdu in Chrome), he speaks with Microsoft's free online neural voice for that language instead (a male
+  voice, e.g. *Asad* for Urdu, via the `edge-tts` package, no account needed). That needs **🌐 Allow internet** on.
   **Talking (🎤) in another language:** the microphone has to be told the language in advance. Pick it in the menu,
   or on Auto type or say one message in it first: after one Urdu message, the microphone listens for Urdu. Chrome's
   speech recognition covers the most languages (Edge's may not understand Urdu). How well he writes a language
