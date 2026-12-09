@@ -524,6 +524,7 @@ redirect on `http://localhost:8765/callback`, then keeps the tokens in `data\rob
 |---|---|
 | **Buddy** | Lala (assistant + trader), or for fun: Bolt the robot, Captain Byte the pirate, Merlin.exe the wizard, Professor Hoot the owl |
 | **Brain power** | How hard the agent thinks (`effort`: quick → max focus) |
+| **↔ Panel handles** | Drag the bar between Lala's panel and the chat (and between the chat and the map, when it's open) to make them wider or narrower; remembered, double-click to reset |
 | **🗺️ Map / 📈 Trading desk** | Show or hide the map or the trading desk next to the chat (hidden by default, so the chat is wide) |
 | **🎨 Online pictures** | Its own switch for making pictures online (works even with 🌐 Allow internet off) |
 | **🌐 Allow internet** | The master switch: off means Lala doesn't go online at all (see [the internet switch](#-offline-wikipedia--free-web-search-and-the--internet-switch)) |
