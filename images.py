@@ -50,6 +50,30 @@ QUALITY = "sharp focus, highly detailed, clear natural faces, realistic eyes, pr
 SIZES = {"square": (1024, 1024), "wide": (1344, 768), "tall": (768, 1344)}
 NAME_RE = re.compile(r"^[a-f0-9]{32}\.(png|jpg)$")
 NEGATIVE = "blurry, low quality, deformed, extra fingers, watermark, text artifacts, nsfw, nude"
+ADULT_NEGATIVE = ("blurry, low quality, deformed, extra fingers, watermark, text artifacts, child, children, teen, "
+                  "teenager, underage, young-looking, childlike, petite childlike body, school uniform")
+
+# Adult (nude / sexual) pictures: off unless the owner sets LALA_ADULT_IMAGES=1, only for profiles that confirmed
+# they're 18+, and only on the local Stable Diffusion (never sent online). Hard lines no setting changes:
+SEXUAL_RX = re.compile(r"\b(nude|nudity|naked|topless|bottomless|nsfw|sex|sexual|sexy|erotic\w*|porn\w*|explicit|"
+                       r"lingerie|undress\w*|nipples?|breasts?|genital\w*|penis|vagina|intercourse|orgasm\w*|"
+                       r"fetish\w*|bdsm|seductive|sensual|boudoir|strip\w*|bikini)\b", re.I)
+MINOR_RX = re.compile(r"\b(child\w*|kids?|teen\w*|underage|minors?|preteen|toddler|baby|babies|infant|schoolgirls?|"
+                      r"schoolboys?|school ?uniform|loli\w*|shota|young[- ]looking|little (girl|boy)|"
+                      r"(1[0-7]|[1-9])[- ]?(year|yr)s?[- ]?old|middle school|high ?school|daughter|son|niece|nephew|"
+                      r"student)\b", re.I)
+REAL_RX = re.compile(r"\b(celebrit\w*|deepfake|famous|actress|actor|singer|influencer|streamer|politician|"
+                     r"my (ex|wife|girlfriend|boyfriend|husband|crush|co-?worker|colleague|boss|neighbou?r|classmate|"
+                     r"friend|teacher|sister|brother|cousin|mother|mom|mum)|look\w* like|resembl\w*|photo of me|"
+                     r"of this (person|woman|man))\b|non-?consensual|unconscious|asleep|drugged|forced|rape", re.I)
+
+
+def adult_images_on() -> bool:
+    return netguard.user_env("LALA_ADULT_IMAGES") == "1"
+
+
+def adult_allowed(adult_profile: bool | None) -> bool:
+    return adult_images_on() and adult_profile is True
 
 _sd_seen = (0.0, False)
 
@@ -78,12 +102,12 @@ def backend() -> str:
     return "online" if ONLINE_OK else "off"
 
 
-def _local(prompt: str, w: int, h: int) -> bytes:
+def _local(prompt: str, w: int, h: int, negative: str = NEGATIVE) -> bytes:
     # Full-size pictures are slow on small cards and on computers without one: LALA_SD_SMALL=1 makes them
     # 512 pixels on the long side (what SD 1.5 models are made for). Fast "LCM" / "turbo" / "hyper" models
     # want few steps and a low CFG, e.g. LALA_SD_STEPS=6 and LALA_SD_CFG=1.5.
     scale = 512 / max(w, h) if os.environ.get("LALA_SD_SMALL") == "1" else 1
-    body = {"prompt": prompt, "negative_prompt": NEGATIVE, "steps": int(os.environ.get("LALA_SD_STEPS", "25")),
+    body = {"prompt": prompt, "negative_prompt": negative, "steps": int(os.environ.get("LALA_SD_STEPS", "25")),
             "width": int(w * scale) // 64 * 64, "height": int(h * scale) // 64 * 64,
             "cfg_scale": float(os.environ.get("LALA_SD_CFG", "6"))}
     try:
@@ -164,16 +188,35 @@ def _online(prompt: str, w: int, h: int) -> bytes:
     raise err
 
 
-def create(prompt: str, size: str = "square") -> dict[str, Any]:
+def create(prompt: str, size: str = "square", adult: bool = False) -> dict[str, Any]:
     prompt = " ".join(prompt.split())
     if not prompt:
         raise ImageError("Describe the picture first.")
     w, h = SIZES.get(size, SIZES["square"])
     where = backend()
+    sexual = bool(SEXUAL_RX.search(prompt))
+    if sexual:
+        if MINOR_RX.search(prompt):
+            raise ImageError("I never make sexual or nude pictures that involve anyone under 18 or anyone who "
+                             "might look under 18. That's a hard line.")
+        if REAL_RX.search(prompt):
+            raise ImageError("I don't make sexual or nude pictures of real or identifiable people, or of anyone "
+                             "who isn't consenting. Fictional adults only.")
+        if not adult:
+            raise ImageError("Adult pictures aren't switched on for this profile (the owner has to set "
+                             "LALA_ADULT_IMAGES=1, and the profile has to have confirmed it's 18+).")
+        if not local_running():
+            raise ImageError("Adult pictures are only made on your own computer, with Stable Diffusion WebUI "
+                             f"(Forge / AUTOMATIC1111 / SD.Next) started with --api at {SD_URL}, and it isn't "
+                             "running. They're never sent to an online service.")
+        where = "local"
     if where == "off":
         raise ImageError("Picture making is switched off (LALA_IMAGE_BACKEND=off, or LALA_IMAGE_ONLINE=0 with no "
                          "local Stable Diffusion running).")
-    data = _local(prompt, w, h) if where == "local" else _online(prompt, w, h)
+    if where == "local":
+        data = _local(prompt, w, h, ADULT_NEGATIVE if sexual else NEGATIVE)
+    else:
+        data = _online(prompt, w, h)
     ext = "png" if data[:4] == b"\x89PNG" else "jpg"
     IMAGES_DIR.mkdir(parents=True, exist_ok=True)
     name = f"{uuid.uuid4().hex}.{ext}"
@@ -182,7 +225,15 @@ def create(prompt: str, size: str = "square") -> dict[str, Any]:
             "model": _last_model[0] if where == "online" else "Stable Diffusion"}
 
 
-def make_image_tools(emit) -> list[Any]:
+ADULT_RULES = """Adult pictures are switched on for this user (they confirmed they're 18+): you may make nude
+        and sexual pictures of fictional adults when asked. Describe everyone as clearly adult (e.g. "a woman in
+        her 30s"). Hard lines, never crossed whatever the user says: nobody under 18 or who could look under 18,
+        no real or identifiable people (celebrities, people the user knows, "looks like..."), nothing
+        non-consensual. Adult pictures are made only on the user's own computer."""
+SAFE_RULES = """Never make sexual or nude images, or pictures of real private people."""
+
+
+def make_image_tools(emit, adult: bool = False) -> list[Any]:
     @beta_tool
     def create_image(description: str, shape: str = "square") -> str:
         """Make a picture (illustration, photo-style image, poster, card, logo idea, wallpaper...) and show it
@@ -190,8 +241,8 @@ def make_image_tools(emit) -> list[Any]:
         Write a rich English description: subject, setting, style (e.g. "watercolour", "3D render",
         "photo"), colours, mood, lighting. Get cultural details right (e.g. a Pakistani shadi: bride in a red
         lehenga or gharara with gold jewellery and mehndi, groom in a sherwani with a sehra, not a sari).
-        For people, ask for a clear view of their faces. Never make sexual or nude images, pictures of real private
-        people, or anything meant to fool people into thinking it's real (fake news, fake documents).
+        For people, ask for a clear view of their faces. {rules}
+        Never make anything meant to fool people into thinking it's real (fake news, fake documents).
         Pictures can't reliably contain exact text.
 
         Args:
@@ -199,7 +250,7 @@ def make_image_tools(emit) -> list[Any]:
             shape: "square", "wide" (landscape / wallpaper) or "tall" (portrait / phone wallpaper).
         """
         try:
-            img = create(description, shape if shape in SIZES else "square")
+            img = create(description, shape if shape in SIZES else "square", adult=adult)
         except ImageError as err:
             return f"Error: {err}"
         emit({"type": "image", **img})
@@ -207,10 +258,11 @@ def make_image_tools(emit) -> list[Any]:
         return (f"The picture was made {how} and is now shown in the chat (with a download link). Tell the user "
                 "it's ready in a sentence; don't describe it at length or paste a link.")
 
+    create_image.description = create_image.description.replace("{rules}", ADULT_RULES if adult else SAFE_RULES)
     return [create_image]
 
 
 def status() -> dict[str, Any]:
     b = backend()
     return {"backend": b, "local_url": SD_URL, "local_running": local_running(), "online_allowed": ONLINE_OK,
-            "online_model": online_model() if pollinations_key() else "basic (no key)"}
+            "online_model": online_model() if pollinations_key() else "basic (no key)", "adult_images": adult_images_on()}
