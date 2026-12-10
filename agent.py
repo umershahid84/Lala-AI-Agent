@@ -506,8 +506,7 @@ def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: 
             if state.player_id:
                 tools.append(make_name_tool(state))
         if images.backend() != "off" and use("image") and (netguard.pictures_allowed() or images.local_running()):
-            adult_pics = images.adult_allowed(profiles.get_adult(state.player_id) if state.player_id else None)
-            tools += images.make_image_tools(state.emit, adult=adult_pics)
+            tools += images.make_image_tools(state.emit)
         if use("file"):                            # Word / PDF / PowerPoint / video files, made offline
             tools += documents.make_file_tools(state, state.emit)
         if wiki.status()["available"] and (use("wiki") or use("web")):

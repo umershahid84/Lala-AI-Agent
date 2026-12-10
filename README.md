@@ -344,13 +344,7 @@ in the chat with a **⬇️ Download** link (pictures are also kept in `data\ima
   SD.Next), start it with the `--api` flag, and Lala uses it automatically whenever it's running
   (`LALA_SD_URL`, default `http://127.0.0.1:7860`; `LALA_SD_STEPS`, default 25).
 - `LALA_IMAGE_BACKEND=local|online|auto|off` picks one, and `LALA_IMAGE_ONLINE=0` means never go online.
-- **Adult pictures (off by default).** The owner can allow nude and sexual pictures of fictional adults with
-  `setx LALA_ADULT_IMAGES 1` (then a new PowerShell window). They're then made only for profiles that confirmed
-  they're 18+, and **only on your own Stable Diffusion** (Forge / AUTOMATIC1111 / SD.Next started with `--api`);
-  they're never sent to an online service, whose rules forbid them anyway. Hard lines that no setting changes:
-  nobody under 18 or who looks it, no real or identifiable people, nothing non-consensual. The Claude brain may
-  still decline to describe such pictures; the free local brain is the one to use.
-- Otherwise Lala won't make sexual images, pictures of real private people, or fakes meant to fool people.
+- Lala won't make sexual images, pictures of real private people, or fakes meant to fool people.
   Picture models can't reliably write exact text.
 
 ## 📖 Offline Wikipedia, 🔎 free web search and the 🌐 internet switch
