@@ -25,6 +25,7 @@ import documents
 import tts
 import images
 import knowledge
+import vault
 import netguard
 import wiki
 import local_brain
@@ -108,6 +109,8 @@ async def lifespan(_: FastAPI):
     threading.Thread(target=scheduler, daemon=True, name="lala-scheduler").start()
     threading.Thread(target=local_brain.warm_up, daemon=True, name="ollama-warm-up").start()
     threading.Thread(target=knowledge.watch, daemon=True, name="lala-library").start()
+    threading.Thread(target=vault.watch, daemon=True, name="lala-vault").start()
+    vault.on_lock(forget_vault_chats)
     log.info("Market data source: %s", market.name)
     yield
 
@@ -123,6 +126,14 @@ async def always_fresh(request, call_next):
     if request.url.path == "/" or request.url.path.startswith("/static/"):
         response.headers["Cache-Control"] = "no-cache"
     return response
+
+
+def forget_vault_chats() -> None:
+    """When the vault locks, clear the conversations that saw vault passages (they live only in memory)."""
+    with _lock:
+        for st in _players.values():
+            if st.vault_used:
+                st.history.clear(); st.local_history.clear(); st.vault_used = False
 
 
 def player(pid: str) -> AgentState:
@@ -392,6 +403,96 @@ async def knowledge_upload(request: Request, name: str) -> dict:
     except ValueError as err:
         raise HTTPException(400, str(err)) from None
     return {"saved": saved, **knowledge.status()}
+
+
+# 🔒 the vault: password-locked, encrypted journals and personal documents (vault.py)
+class VaultPassword(BaseModel):
+    password: str = Field(max_length=1000)
+
+
+class VaultNewPassword(BaseModel):
+    old: str = Field(max_length=1000)
+    new: str = Field(max_length=1000)
+
+
+class VaultSettings(BaseModel):
+    remove_dropped: bool
+
+
+def _vault_call(fn, *args):
+    try:
+        return fn(*args)
+    except vault.VaultLocked as err:
+        raise HTTPException(423, str(err)) from None
+    except KeyError:
+        raise HTTPException(404, "No such file in the vault.") from None
+    except (vault.VaultError, ValueError) as err:
+        raise HTTPException(400, str(err)) from None
+
+
+@app.get("/api/vault")
+def vault_status() -> dict:
+    return vault.status()
+
+
+@app.post("/api/vault/setup")
+async def vault_setup(req: VaultPassword) -> dict:
+    await run_in_threadpool(_vault_call, vault.setup, req.password)
+    return vault.status()
+
+
+@app.post("/api/vault/unlock")
+async def vault_unlock(req: VaultPassword) -> dict:
+    await run_in_threadpool(_vault_call, vault.unlock, req.password)
+    return vault.status()
+
+
+@app.post("/api/vault/lock")
+def vault_lock() -> dict:
+    vault.lock()
+    return vault.status()
+
+
+@app.post("/api/vault/password")
+async def vault_password(req: VaultNewPassword) -> dict:
+    await run_in_threadpool(_vault_call, vault.change_password, req.old, req.new)
+    return {"ok": True}
+
+
+@app.post("/api/vault/settings")
+def vault_settings(req: VaultSettings) -> dict:
+    _vault_call(vault.set_remove_dropped, req.remove_dropped)
+    return vault.status()
+
+
+@app.post("/api/vault/upload")
+async def vault_upload(request: Request, name: str) -> dict:
+    data = await request.body()
+    if not data:
+        raise HTTPException(400, "That file is empty.")
+    saved = await run_in_threadpool(_vault_call, vault.add_file, name, data)
+    return {"saved": saved, **vault.status()}
+
+
+@app.get("/api/vault/search")
+async def vault_search(q: str) -> dict:
+    hits = await run_in_threadpool(_vault_call, vault.search, q[:500], 5)
+    return {"query": q, "hits": [{k: h[k] for k in ("id", "file", "quote", "text", "passage", "of")} for h in hits]}
+
+
+@app.get("/api/vault/file/{fid}")
+def vault_file(fid: str) -> Response:
+    name, data = _vault_call(vault.file_bytes, fid)
+    from urllib.parse import quote
+    return Response(data, media_type="application/octet-stream",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}",
+                             "Cache-Control": "no-store"})
+
+
+@app.delete("/api/vault/file/{fid}")
+def vault_delete(fid: str) -> dict:
+    _vault_call(vault.remove_file, fid)
+    return vault.status()
 
 
 @app.delete("/api/knowledge/{name:path}")

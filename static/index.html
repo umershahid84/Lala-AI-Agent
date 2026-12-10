@@ -104,6 +104,12 @@
         <div id="library" class="library"><p class="empty">No files yet.</p></div>
         <p id="lib-tip" class="muted lib-tip hidden"></p>
         <p id="wiki-status" class="muted lib-tip"></p>
+        <h3>🔒 Private vault <small id="vault-count" class="mem-score"></small></h3>
+        <p class="muted mem-help">Journals and personal documents, encrypted with your password and kept on this
+          computer. Only the free local brain can read them, and it works with the internet off.</p>
+        <div id="vault" class="vault"><p class="empty">Loading…</p></div>
+        <input id="vault-input" type="file" multiple hidden
+          accept=".txt,.md,.markdown,.csv,.tsv,.json,.jsonl,.log,.html,.htm,.xml,.rst,.yaml,.yml,.docx,.pptx,.xlsx,.pdf">
         <h3>🗺️ Quest log</h3>
         <ol id="plan" class="plan"><li class="empty">No active quest.</li></ol>
         <h3>📒 Notepad</h3>
@@ -265,6 +271,16 @@
       <label class="hello-voice"><input type="checkbox" id="hello-talk" checked> 🗣️ Talk with voice (hands-free)</label>
     </div>
   </div>
+  <div id="vault-gate" class="vault-gate hidden" role="dialog" aria-modal="true" aria-labelledby="vault-gate-title">
+    <form id="vault-gate-form" class="vault-gate-card">
+      <h2 id="vault-gate-title">🔒 Unlock your vault</h2>
+      <p class="muted">Lala keeps your journals and documents encrypted. Enter your vault password to let him read them.</p>
+      <input id="vault-gate-pass" type="password" autocomplete="current-password" placeholder="Vault password">
+      <p id="vault-gate-msg" class="vault-msg"></p>
+      <div class="vault-row"><button type="submit">Unlock</button>
+        <button id="vault-gate-skip" class="ghost" type="button">Not now</button></div>
+    </form>
+  </div>
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="/static/app.js"></script>
   <script src="/static/desk.js"></script>
@@ -275,6 +291,7 @@
   <script src="/static/stage.js"></script>
   <script src="/static/voice.js"></script>
   <script src="/static/library.js"></script>
+  <script src="/static/vault.js"></script>
   <script type="importmap">
     { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
                    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
