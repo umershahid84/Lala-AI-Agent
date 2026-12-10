@@ -7,7 +7,9 @@ Rules:
 * Yearly view: total invested = $1,000 x months traded; total P&L = sum of monthly P&L.
 * Stocks: fractional shares, bought at the ask and sold at the bid.
 * Options: long calls/puts only (no naked selling, no margin), at most 50% of the month's
-  starting cash in option premium at any time. Expired contracts settle at intrinsic value.
+  starting cash in option premium at any time. Only out-of-the-money (OTM) contracts can be
+  bought: calls with a strike above the stock price, puts with a strike below it.
+  Expired contracts settle at intrinsic value.
 """
 
 from __future__ import annotations
@@ -23,7 +25,7 @@ from zoneinfo import ZoneInfo
 from anthropic import beta_tool
 from anthropic.lib.tools import ToolError
 
-from market import DATA_DIR, MarketError
+from market import DATA_DIR, MarketError, is_otm
 
 START_CASH = 1000.0
 OPTION_BUDGET = 0.5  # max share of the monthly $1,000 held in option premium
@@ -249,6 +251,14 @@ class PaperAccount:
             meta = market.option_meta(contract_id)
             if meta["expiration"] < now_et().date().isoformat():
                 raise MarketError("That contract has expired.")
+            spot = market.stock_quotes([meta["symbol"]]).get(meta["symbol"], {}).get("last", 0)
+            if not spot:
+                raise MarketError(f"No stock price for {meta['symbol']} right now, so I can't check the strike.")
+            if not is_otm(meta["type"], meta["strike"], spot):
+                side = "above" if meta["type"] == "call" else "below"
+                raise MarketError(f"Only out-of-the-money options are allowed: this {meta['type']}'s strike "
+                                  f"${meta['strike']:g} is not {side} the stock price ${spot:.2f}. "
+                                  f"Pick a {meta['type']} with a strike {side} ${spot:.2f}.")
             q = market.option_quotes([contract_id]).get(contract_id)
             if not q or q["ask"] <= 0:
                 raise MarketError("No ask price for that contract right now.")
@@ -343,11 +353,17 @@ never real orders. Rules (the tools enforce them):
   resets to $1,000. Your goal is to finish each month above $1,000. The user tracks the whole year.
 - Stocks: buy by dollar amount (fractional shares), filled at the ask; sells fill at the bid.
 - Options: long calls and puts only, at most $500 of premium held at a time. Contracts are 100 shares.
+  OUT-OF-THE-MONEY ONLY: calls with a strike above the stock price, puts with a strike below it.
+  find_options only lists OTM strikes and buy_option refuses anything in the money.
   Close options before they expire; expired contracts settle at intrinsic value.
 
 How to run a trading session:
 1. Call get_account first. Look at what you hold, the cash, and the days left in the month.
-2. Check prices with get_stock_quotes (and find_options when an option idea makes sense).
+2. Look at the WHOLE market, not a fixed list of favourites: call scan_market to see today's biggest
+   movers (up and down) that have busy options, then pick the best setups from what it finds.
+   Big names like SPY or NVDA are fine only when they really are the best idea today.
+   Check prices with get_stock_quotes, and find_options for the option idea (calls for a stock you
+   expect to rise, puts for one you expect to fall).
 3. Decide: hold, take profits, cut losers, or open new positions. Doing nothing is fine.
 4. Keep risk sensible: usually 3-6 positions, no single stock above ~40% of equity, cut a loss
    around -15% (stocks) or -40% (options) unless you have a strong reason. In the last 2 trading
@@ -396,7 +412,7 @@ def make_trading_tools(account: PaperAccount, market: Any, emit) -> list[Any]:
         """Get live bid/ask/last prices for up to 20 US stocks or ETFs.
 
         Args:
-            symbols: Ticker symbols, e.g. ["AAPL", "SPY"].
+            symbols: Ticker symbols, e.g. from scan_market.
         """
         def run():
             quotes = market.stock_quotes(symbols[:20])
@@ -412,10 +428,11 @@ def make_trading_tools(account: PaperAccount, market: Any, emit) -> list[Any]:
     @beta_tool
     def find_options(symbol: str, option_type: str, expiration: str = "") -> str:
         """Find option contracts. Without an expiration it lists the available expiration dates; with one,
-        it lists contracts near the current price with live quotes and contract ids.
+        it lists the out-of-the-money contracts nearest the current price (calls: strikes above it,
+        puts: strikes below it) with live quotes and contract ids. Only OTM contracts can be bought.
 
         Args:
-            symbol: Underlying ticker, e.g. "AAPL".
+            symbol: Underlying ticker, e.g. one found with scan_market.
             option_type: "call" or "put".
             expiration: Expiration date YYYY-MM-DD from the list, or empty to get the list.
         """
@@ -431,13 +448,38 @@ def make_trading_tools(account: PaperAccount, market: Any, emit) -> list[Any]:
             spot = market.stock_quotes([sym])[sym]["last"]
             contracts = market.option_contracts(sym, expiration, option_type, spot)
             quotes = market.option_quotes([c["id"] for c in contracts])
-            rows = [f"{sym} spot ${spot:.2f}, {option_type}s expiring {expiration} (cost = ask x 100):"]
+            if not contracts:
+                return f"No out-of-the-money {option_type}s found for {sym} on {expiration}."
+            rows = [f"{sym} spot ${spot:.2f}, out-of-the-money {option_type}s expiring {expiration} (cost = ask x 100):"]
             for c in contracts:
                 q = quotes.get(c["id"], {})
                 delta = f" delta {q['delta']:.2f}" if q.get("delta") else ""
                 rows.append(f"- strike ${c['strike']:g}: bid ${q.get('bid', 0):.2f} ask ${q.get('ask', 0):.2f}"
                             f"{delta} id={c['id']}")
             return "\n".join(rows)
+        return guard(run)
+
+    @beta_tool
+    def scan_market(direction: str = "both", min_move_pct: float = 3, sort_by: str = "move", limit: int = 25) -> str:
+        """Scan the whole US market (every stock and ETF) for today's best trading candidates: the biggest
+        movers that also have busy options trading. Use this to find ideas instead of a fixed list of tickers.
+
+        Args:
+            direction: "up" (gainers, call ideas), "down" (losers, put ideas) or "both".
+            min_move_pct: Smallest move today in percent, e.g. 3 for +/-3% or more.
+            sort_by: "move" (biggest % move first) or "options_volume" (most options traded first).
+            limit: How many results to show (max 40).
+        """
+        def run():
+            rows = market.scan_market(direction if direction in ("up", "down") else "both", float(min_move_pct),
+                                      limit=max(1, min(int(limit), 40)),
+                                      sort="options_volume" if sort_by == "options_volume" else "move")
+            if not rows:
+                return "Nothing matches right now. Try a smaller min_move_pct."
+            head = f"Market scan ({market.name}): {len(rows)} movers with busy options, {direction}, >= {min_move_pct:g}%:"
+            return "\n".join([head] + [
+                f"- {r['symbol']} ({r['name']}): ${r['last']:.2f} {r['change_pct']:+.1f}% today, "
+                f"options volume {r['option_volume']:,}" for r in rows])
         return guard(run)
 
     @beta_tool
@@ -501,5 +543,5 @@ def make_trading_tools(account: PaperAccount, market: Any, emit) -> list[Any]:
                  f"P&L {m['pnl']:+.2f}, {m['trades']} trades" for m in y["months"]]
         return "\n".join(rows)
 
-    return [get_account, get_stock_quotes, find_options, buy_stock, sell_stock, buy_option, sell_option,
+    return [get_account, scan_market, get_stock_quotes, find_options, buy_stock, sell_stock, buy_option, sell_option,
             write_journal, get_year_report]
