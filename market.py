@@ -111,7 +111,11 @@ async def _wait_for_callback():
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):  # noqa: N802
-            query = parse_qs(urlparse(self.path).query)
+            url = urlparse(self.path)
+            query = parse_qs(url.query)
+            if not url.path.startswith("/callback") or not ("code" in query or "error" in query):
+                self.send_response(404); self.end_headers()      # e.g. the browser asking for a favicon
+                return
             result.update({k: v[0] for k, v in query.items()})
             self.send_response(200)
             self.send_header("Content-Type", "text/html")
@@ -123,11 +127,18 @@ async def _wait_for_callback():
 
     server = HTTPServer(("127.0.0.1", CALLBACK_PORT), Handler)
     server.timeout = 300
-    await asyncio.to_thread(server.handle_request)
+
+    def wait() -> None:      # until Robinhood's redirect arrives (other requests are ignored), at most 5 minutes
+        deadline = time.time() + 300
+        while "code" not in result and "error" not in result and time.time() < deadline:
+            server.handle_request()
+
+    await asyncio.to_thread(wait)
     server.server_close()
     if "code" not in result:
         raise MarketError(f"Robinhood login failed: {result.get('error', 'no code received')}")
-    return AuthorizationCodeResult(code=result["code"], state=result.get("state"))
+    # pass on everything the login needs, including `iss` (which login server answered: checked by the MCP SDK)
+    return AuthorizationCodeResult(code=result["code"], state=result.get("state"), iss=result.get("iss"))
 
 
 class RobinhoodMarket:
