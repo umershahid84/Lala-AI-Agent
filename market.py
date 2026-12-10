@@ -44,9 +44,27 @@ def _f(value: Any) -> float:
         return 0.0
 
 
+def is_otm(option_type: str, strike: float, spot: float) -> bool:
+    """Out of the money: a call's strike is above the stock price, a put's strike is below it."""
+    return strike > spot if option_type == "call" else strike < spot
+
+
 def _pick_near(contracts: list[dict], spot: float, n: int) -> list[dict]:
+    """The n out-of-the-money strikes closest to the stock price (Lala only buys OTM contracts)."""
+    contracts = [c for c in contracts if is_otm(c["type"], c["strike"], spot)]
     contracts = sorted(contracts, key=lambda c: abs(c["strike"] - spot))[:n]
     return sorted(contracts, key=lambda c: c["strike"])
+
+
+def _movers(rows: list[dict], direction: str, min_move: float, limit: int, sort: str) -> list[dict]:
+    if direction == "up":
+        rows = [r for r in rows if r["change_pct"] >= min_move]
+    elif direction == "down":
+        rows = [r for r in rows if r["change_pct"] <= -min_move]
+    else:
+        rows = [r for r in rows if abs(r["change_pct"]) >= min_move]
+    key = (lambda r: r["option_volume"]) if sort == "options_volume" else (lambda r: abs(r["change_pct"]))
+    return sorted(rows, key=key, reverse=True)[:limit]
 
 
 # ---------------------------------------------------------------------------
@@ -54,6 +72,7 @@ def _pick_near(contracts: list[dict], spot: float, n: int) -> list[dict]:
 # ---------------------------------------------------------------------------
 ALLOWED_TOOLS = frozenset({
     "get_equity_quotes", "get_option_chains", "get_option_instruments", "get_option_quotes", "search",
+    "preview_scan",   # runs a market screen without saving anything
 })
 
 
@@ -271,6 +290,34 @@ class RobinhoodMarket:
             self._remember(found[0])
         return self._meta[contract_id]
 
+    def scan_market(self, direction: str = "both", min_move: float = 3.0, min_option_volume: int = 5000,
+                    limit: int = 25, sort: str = "move") -> list[dict]:
+        """Screen every US stock and ETF (Robinhood's scanner) for today's movers with busy options."""
+        move = max(0.0, min_move) / 100
+        filters = [
+            {"filter_type": "FILTER_TYPE_INSTRUMENT_TYPE", "predicate": "ANY_OF", "values": ["STOCK", "ETF"]},
+            {"filter_type": "FILTER_TYPE_LAST", "predicate": ">", "values": ["2"]},
+            {"filter_type": "FILTER_TYPE_TOTAL_OPTIONS_VOLUME", "interval": "1d", "predicate": ">",
+             "values": [str(int(min_option_volume))]},
+        ]
+        change = {"filter_type": "FILTER_TYPE_PERCENT_CHANGE_FROM_CLOSE", "interval": "1d", "plot": "Close"}
+        if direction == "up":
+            filters.append({**change, "predicate": ">", "values": [f"{move:g}"]})
+        elif direction == "down":
+            filters.append({**change, "predicate": "<", "values": [f"{-move:g}"]})
+        elif move > 0:
+            filters.append({**change, "predicate": "OUTSIDE", "values": [f"{-move:g}", f"{move:g}"]})
+        data = self.call("preview_scan", filters=filters)
+        rows = []
+        for item in (data.get("result") or {}).get("results", []):
+            col = item.get("columns") or {}
+            sym = (item.get("ticker") or col.get("Symbol") or "").upper()
+            if sym:
+                rows.append({"symbol": sym, "name": col.get("Name", ""), "last": _f(col.get("Last")),
+                             "change_pct": _f(col.get("% Change")) * 100, "option_volume": int(_f(col.get("Options volume"))),
+                             "volume": int(_f(col.get("Volume"))), "type": col.get("Asset type", "")})
+        return _movers(rows, direction, min_move, limit, sort)
+
     def option_quotes(self, ids: list[str]) -> dict[str, dict]:
         out = {}
         for i in range(0, len(ids), 20):
@@ -344,6 +391,25 @@ class DemoMarket:
                 fridays.append(d.isoformat())
         return fridays
 
+    # a broad mix of stocks and ETFs from every corner of the market, for the simulated scanner
+    UNIVERSE = ("AAPL MSFT NVDA AMZN GOOGL META TSLA AMD AVGO NFLX ORCL CRM ADBE INTC QCOM MU PLTR SNOW CRWD NET "
+                "SHOP UBER ABNB COIN HOOD SOFI PYPL XYZ JPM BAC WFC GS C XOM CVX OXY SLB CAT DE BA GE LMT RTX "
+                "UNH LLY PFE MRNA JNJ ABBV CVS WMT COST TGT HD LOW NKE LULU SBUX MCD DIS ROKU F GM RIVN LCID NIO "
+                "MARA RIOT IREN SMCI DELL ARM TSM ASML SPY QQQ IWM DIA SMH XLE XLF XLK GLD SLV TLT ARKK").split()
+
+    def scan_market(self, direction: str = "both", min_move: float = 3.0, min_option_volume: int = 5000,
+                    limit: int = 25, sort: str = "move") -> list[dict]:
+        rows = []
+        day = date.today().isoformat()
+        for sym in self.UNIVERSE:
+            seed = int(hashlib.md5(f"{sym}|{day}".encode()).hexdigest(), 16)
+            change = ((seed % 2001) / 100 - 10) * (0.4 + (seed >> 12) % 60 / 100)   # today's move, about -10%..+10%
+            rows.append({"symbol": sym, "name": sym, "last": round(self._price(sym), 2), "change_pct": round(change, 2),
+                         "option_volume": 5000 + (seed >> 20) % 400000, "volume": 1_000_000 + (seed >> 30) % 50_000_000,
+                         "type": "STOCK"})
+        rows = [r for r in rows if r["option_volume"] > min_option_volume]
+        return _movers(rows, direction, min_move, limit, sort)
+
     @staticmethod
     def _step(spot: float) -> float:
         return 1 if spot < 50 else 2.5 if spot < 150 else 5
@@ -351,11 +417,11 @@ class DemoMarket:
     def option_contracts(self, symbol: str, expiration: str, option_type: str, spot: float, n: int = 8) -> list[dict]:
         step = self._step(spot)
         center = round(spot / step) * step
-        strikes = [center + step * k for k in range(-(n // 2), n - n // 2)]
+        strikes = [center + step * k for k in range(-n - 1, n + 2)]
         kind = "C" if option_type == "call" else "P"
-        return [{"id": f"DEMO|{symbol.upper()}|{expiration}|{kind}|{s:g}", "symbol": symbol.upper(),
-                 "expiration": expiration, "type": option_type, "strike": s, "multiplier": 100.0}
-                for s in strikes if s > 0]
+        return _pick_near([{"id": f"DEMO|{symbol.upper()}|{expiration}|{kind}|{s:g}", "symbol": symbol.upper(),
+                            "expiration": expiration, "type": option_type, "strike": s, "multiplier": 100.0}
+                           for s in strikes if s > 0], spot, n)
 
     def option_meta(self, contract_id: str) -> dict:
         try:
