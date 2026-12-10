@@ -56,7 +56,7 @@ def _words(text: str) -> set[str]:
     return {w for w in re.findall(r"\w+", text.lower()) if len(w) > 2 and w not in STOP}
 
 
-def prefetch(text: str, groups: set[str], library: bool) -> tuple[str, list[dict[str, Any]], set[str]]:
+def prefetch(text: str, groups: set[str], library: bool, vault_on: bool = False) -> tuple[str, list[dict[str, Any]], set[str]]:
     """Run the lookups a message needs. Returns (context for the prompt, UI events, intents)."""
     want = intents(text, groups)
     online = netguard.allowed()
@@ -114,6 +114,20 @@ def prefetch(text: str, groups: set[str], library: bool) -> tuple[str, list[dict
             body = "\n\n".join(f"[{h['file']}] {h['text'][:each]}" for h in good[:2])
             parts.append(f"### The user's files (📚 library)\n{body}")
             step("search_my_files", text[:200], body)
+
+    # the user's private vault (only while it's unlocked; this brain runs on their own computer)
+    if vault_on:
+        import vault
+        q = set(knowledge._tokens(text))
+        try:
+            hits = [h for h in vault.search(text, k=3)
+                    if q and len(q & set(knowledge._tokens(h["text"]))) >= max(1, round(len(q) * 0.5))]
+        except vault.VaultError:
+            hits = []
+        if hits:
+            body = "\n\n".join(f"[{h['file']}] Quote: \"{h['quote']}\"\n{h['text'][:FILE_CHARS // 2]}" for h in hits[:2])
+            parts.append("### The user's private vault (quote the exact words and name the document)\n" + body)
+            step("search_my_vault", text[:200], body)
 
     # tools that need the internet while it's off
     if not online and "map" in groups:

@@ -27,6 +27,7 @@ from memory import make_memory_tools, person_memory, shared_memory
 import documents
 import images
 import knowledge
+import vault
 import netguard
 import router
 import wiki
@@ -138,6 +139,7 @@ class AgentState:
     pending: list[dict[str, Any]] = field(default_factory=list)  # events produced by tools
     city: CityState = field(default_factory=CityState)  # where Lala is in Lalaville
     local_history: list[dict[str, Any]] = field(default_factory=list)  # chat history for the local brain
+    vault_used: bool = False   # this chat has seen vault passages (cleared when the vault locks)
     real: dict[str, Any] = field(default_factory=dict)  # the user's real location, places found, routes
     cancel: threading.Event = field(default_factory=threading.Event)  # this answer's stop switch (new per answer)
 
@@ -404,6 +406,14 @@ LOCAL_ROUTES = {
 }
 
 
+VAULT_CLAUDE_NOTE = """
+## The user's private vault
+The user has an encrypted vault of personal documents, which only the free local brain on their computer may
+read; you (the online brain) can't see it. If they ask about their personal documents (passport, journal,
+insurance, contracts…), tell them in one sentence to switch Brain to 🏠 Free local to ask the vault.
+""".strip()
+
+
 OFFLINE = """
 ## The internet is switched off
 The user has switched the internet off. You can't search the web or look up real places, routes, prices or live
@@ -520,10 +530,16 @@ def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: 
             lib_tools = knowledge.make_knowledge_tools(state.emit)
             tools += lib_tools if use("files") else [t for t in lib_tools if t.name == "search_my_files"]
             system += f"\n\n{library}"
+        if vault.unlocked():
+            if lean:     # vault passages only ever go to the local brain on this computer
+                tools += vault.make_vault_tools(state.emit)
+                system += f"\n\n{vault.prompt_block()}"
+            else:
+                system += f"\n\n{VAULT_CLAUDE_NOTE}"
         user_text = "".join(f"[{n}]\n" for n in notes) + f"{where}\n{user_text}"
         if lean:
             # the router: do the obvious lookups now, so the small model answers from facts instead of guessing
-            context, lookups, _ = router.prefetch(asked, groups, bool(library))
+            context, lookups, _ = router.prefetch(asked, groups, bool(library), vault_on=vault.unlocked())
             if context:
                 user_text = f"{context}\n\n[The user's message:]\n{user_text}"
     if with_trading:
@@ -661,7 +677,11 @@ def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: 
     state.gain_xp(10)
     yield from state.pending
     state.pending.clear()
-    if is_lala:
+    if any(e.get("name") == "search_my_vault" for e in lookups) or any(
+            m.get("tool_name") == "search_my_vault" or "search_my_vault" in json.dumps(m.get("tool_calls", ""))
+            for m in trace):
+        state.vault_used = True       # private: this turn stays out of the training log
+    elif is_lala:
         turn_id = mem.log_turn({"brain": brain, "model": model_name, "system": system,
                                 "tools": [t.name for t in tools if not isinstance(t, dict)], "messages": trace})
         yield {"type": "turn", "id": turn_id}

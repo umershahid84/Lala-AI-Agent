@@ -120,6 +120,8 @@ Check one with `echo $env:NAME`. Remove a permanent one with
 | `LALA_WIKI_ZIM` | a Wikipedia `.zim` file somewhere else than `data\wikipedia\` | `setx LALA_WIKI_ZIM "D:\Wikipedia\wikipedia_en_all_nopic_2026-06.zim"` |
 | `LALA_UNITS` | `km` for kilometres instead of miles | `setx LALA_UNITS "km"` |
 | `ROBINHOOD_MCP_URL` | your Robinhood MCP server, for live market prices | `setx ROBINHOOD_MCP_URL "https://..."` |
+| `LALA_VAULT_DROP` | a 🔒 vault drop folder somewhere else than `data\vault_drop\` | `setx LALA_VAULT_DROP "C:\Users\Admin\Documents\Vault Drop"` |
+| `LALA_VAULT_AUTOLOCK` | minutes unused before the vault locks itself (default 30, `0` = never) | `setx LALA_VAULT_AUTOLOCK "15"` |
 
 Keep keys private: never paste them into chats or into the project's files.
 
@@ -130,6 +132,8 @@ All of Lala's own data lives in the project's `data\` folder (never uploaded to 
 | Folder | What's in it |
 |---|---|
 | `data\knowledge\` | your 📚 library files (you can copy files straight in here) |
+| `data\vault\` | the 🔒 vault: your documents and their index, **encrypted** |
+| `data\vault_drop\` | the vault's drop folder: put files here to lock them into the vault |
 | `data\wikipedia\` | the offline Wikipedia `.zim` file |
 | `data\files\` | Word, PDF, PowerPoint and video files Lala made |
 | `data\images\` | pictures Lala made |
@@ -325,6 +329,40 @@ a new file counts as soon as it shows ✅ in the panel.
   finds are sent to Claude as part of the conversation, like anything else you ask.)
 - The library is shared by everyone using Lala on this computer. Remove a file with ✕.
 
+## 🔒 Private vault: journals and personal documents
+
+A password-locked, encrypted place for the private stuff (passport, insurance, contracts, journals),
+fully on your computer, free, and working with 🌐 Allow internet **off**. Find it in the left panel under
+**🔒 Private vault**.
+
+1. **Create it once:** choose a password (at least 8 characters) and **write it down somewhere safe**.
+   There's no "forgot password": without it nobody can open the vault, not even Lala.
+2. **Add files:**
+   - Put them in the **drop folder**, `data\vault_drop\` (Lala shows the path; open it with `explorer data\vault_drop`).
+     Sub-folders are fine. While the vault is unlocked, Lala checks it every few seconds and encrypts
+     and indexes new **and changed** files. Files dropped while it's locked wait until you unlock.
+   - Or use **＋ Add files** in the vault panel, which encrypts them straight away without writing a plain copy.
+   - Tick **Delete files from the drop folder once they're safely encrypted** if you want the vault to
+     be the only copy (otherwise the files in the drop folder stay as they are, unencrypted).
+3. **Ask anything:** type in the panel's search box, e.g. *when does my passport expire?*, and you get the
+   sentence it comes from, quoted, with the document's name: "Date of expiry: 12 MAR 2031" from passport.pdf.
+   In the chat, switch **Brain** to **🏠 Free local** and ask Lala; he answers with the quote and the document.
+4. **The lock:** the vault starts locked every time Lala starts and asks for the password (or click **Not
+   now**). It locks itself after 30 minutes unused (`LALA_VAULT_AUTOLOCK`), or click **🔒 Lock now**. When it
+   locks, chats that used it are cleared from Lala's memory. **⬇** saves a decrypted copy of a file;
+   **Change password** keeps all your files.
+
+How private is it?
+- Files and the index are encrypted with AES-256-GCM in `data\vault\`. The key comes from your password
+  (scrypt) and exists only in memory while unlocked. Nobody can read the files without the password.
+- Only the **free local brain** (Ollama, on this computer) ever sees vault passages. The ☁️ Claude brain is
+  never given them; if you ask it about your documents, it tells you to switch to 🏠 Free local.
+- Chats that used the vault are not written to the training log (`data\training\`), and Lala is told not to
+  `remember` vault contents.
+- Smarter search by meaning works here too with `ollama pull nomic-embed-text` (runs on your PC).
+- What's not encrypted: files you leave in the drop folder, and copies you save with ⬇. The browser shows
+  answers on screen like any chat.
+
 ## 🎨 Lala makes pictures
 
 Ask "draw me a cat astronaut in watercolour" or "make a wide sunset wallpaper" and the picture shows up
@@ -489,7 +527,8 @@ uses the real map and web search (with 🌐 Allow internet on).
 | **Month-end reset** | When a new month starts, open positions are closed at their last price, the month is archived, and the account resets to $1,000 |
 | **Year in review** | Total invested = $1,000 × months traded (a full year = $12,000); total P&L = sum of the monthly results, with a month-by-month chart and table |
 | **Stocks** | Bought by dollar amount (fractional shares) at the ask, sold at the bid |
-| **Options** | Long calls/puts only, at most $500 of premium at a time; expired contracts settle at intrinsic value |
+| **Options** | Long calls/puts only, **out-of-the-money only** (calls with a strike above the stock price, puts below it), at most $500 of premium at a time; expired contracts settle at intrinsic value |
+| **Whole market** | Lala starts each session with `scan_market`: Robinhood's screener (read-only) finds today's biggest movers with busy options among all US stocks and ETFs, and he picks from those instead of a fixed list |
 | **Auto-trading** | Toggle it on the desk: Lala runs a session on his own every 30 min / hour / 2 hours / day while the market is open. Off by default because each session costs a few Claude API calls |
 | **Trade now** | "Let Lala trade now" runs a session you can watch live in the chat |
 

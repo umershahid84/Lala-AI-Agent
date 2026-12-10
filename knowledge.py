@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import base64
 import html
+import io
 import json
 import logging
 import math
@@ -57,7 +58,7 @@ def _strip_xml(xml: str) -> str:
     return html.unescape(re.sub(r"<[^>]+>", "", xml))
 
 
-def _read_docx(path: Path) -> str:
+def _read_docx(path: Any) -> str:
     with zipfile.ZipFile(path) as z:
         xml = z.read("word/document.xml").decode("utf8", "replace")
     xml = re.sub(r"<w:tab/>", "\t", xml)
@@ -65,7 +66,7 @@ def _read_docx(path: Path) -> str:
     return "\n".join(_strip_xml(p) for p in paras)
 
 
-def _read_pptx(path: Path) -> str:
+def _read_pptx(path: Any) -> str:
     out = []
     with zipfile.ZipFile(path) as z:
         slides = sorted((n for n in z.namelist() if re.match(r"ppt/slides/slide\d+\.xml$", n)),
@@ -77,7 +78,7 @@ def _read_pptx(path: Path) -> str:
     return "\n\n".join(out)
 
 
-def _read_xlsx(path: Path) -> str:
+def _read_xlsx(path: Any) -> str:
     with zipfile.ZipFile(path) as z:
         shared = []
         if "xl/sharedStrings.xml" in z.namelist():
@@ -108,14 +109,14 @@ def _read_xlsx(path: Path) -> str:
     return "\n\n".join(out)
 
 
-def _read_pdf(path: Path) -> str:
+def _read_pdf(path: Any) -> str:
     try:
         from pypdf import PdfReader
     except ImportError:
         raise RuntimeError("PDF needs the pypdf package: pip install pypdf") from None
     logging.getLogger("pypdf").setLevel(logging.ERROR)
     try:
-        reader = PdfReader(str(path))
+        reader = PdfReader(path if isinstance(path, io.IOBase) else str(path))
         if reader.is_encrypted:
             reader.decrypt("")
         pages = [(p.extract_text() or "").strip() for p in reader.pages]
@@ -124,17 +125,19 @@ def _read_pdf(path: Path) -> str:
     return "\n\n".join(f"Page {i}:\n{t}" for i, t in enumerate(pages, 1) if t)
 
 
-def read_text(path: Path) -> str:
+def read_text(path: Path, data: bytes | None = None) -> str:
+    """The text of a file. With `data`, read those bytes instead of the file (nothing is written to disk)."""
     ext = path.suffix.lower()
+    src: Any = io.BytesIO(data) if data is not None else path
     if ext == ".docx":
-        return _read_docx(path)
+        return _read_docx(src)
     if ext == ".pptx":
-        return _read_pptx(path)
+        return _read_pptx(src)
     if ext == ".xlsx":
-        return _read_xlsx(path)
+        return _read_xlsx(src)
     if ext == ".pdf":
-        return _read_pdf(path)
-    raw = path.read_bytes()
+        return _read_pdf(src)
+    raw = data if data is not None else path.read_bytes()
     for enc in ("utf-8-sig", "utf-16", "cp1252"):
         try:
             text = raw.decode(enc)
@@ -338,23 +341,36 @@ STOP = set("a an and are as at be by for from has have how i in is it its of on 
            "when where which who why will with you your my me do does did can could should would about".split())
 
 
+def _stem(w: str) -> str:
+    """Crude word folding so different forms match: prices -> price, expires / expiry / expiration -> expir."""
+    if len(w) > 4 and w.isalpha():
+        if w.endswith("ies"):
+            w = w[:-3] + "y"
+        elif w.endswith("s") and not w.endswith(("ss", "us", "is")):
+            w = w[:-1]
+        for suf in ("ations", "ation", "ings", "ing", "ed", "e", "y"):
+            if w.endswith(suf) and len(w) - len(suf) >= 4:
+                return w[:-len(suf)]
+    return w
+
+
 def _tokens(text: str) -> list[str]:
     out = []
     for w in WORD.findall(text.lower()):
         if w in STOP or len(w) < 2 and not w.isdigit():
             continue
-        if len(w) > 4 and w.endswith("s") and not w.endswith("ss"):
-            w = w[:-1]                                 # crude plural folding: prices -> price
-        out.append(w)
+        out.append(_stem(w))
     return out
 
 
-def _build_bm25() -> dict[str, Any]:
+def build_bm25(files: dict[str, Any]) -> dict[str, Any]:
+    """A keyword index over the passages of `files` ({key: {"chunks": [...], "name": optional}})."""
     docs, refs = [], []
-    for name, f in _load()["files"].items():
+    for key, f in files.items():
+        title = f.get("name", key).rsplit(".", 1)[0].replace("_", " ")
         for i, c in enumerate(f.get("chunks", [])):
-            docs.append(Counter(_tokens(name.rsplit(".", 1)[0].replace("_", " ") + " " + c)))
-            refs.append((name, i))
+            docs.append(Counter(_tokens(title + " " + c)))
+            refs.append((key, i))
     df: Counter = Counter()
     for d in docs:
         df.update(d.keys())
@@ -367,15 +383,21 @@ def search(query: str, k: int = 5, file: str | None = None) -> list[dict[str, An
     with _lock:
         idx = _load()
         if _bm25 is None:
-            _bm25 = _build_bm25()
+            _bm25 = build_bm25(idx["files"])
         bm = _bm25
         files = idx["files"]
+    return [{"file": h["key"], **{x: h[x] for x in ("passage", "of", "text")}} for h in rank(files, bm, query, k, file)]
+
+
+def rank(files: dict[str, Any], bm: dict[str, Any], query: str, k: int = 5, file: str | None = None,
+         min_sim: float = 0.3) -> list[dict[str, Any]]:
+    """Best passages for `query`: keyword (BM25) and, when vectors exist, meaning, combined."""
     if not bm["n"]:
         return []
     allowed = None
     if file:
         f = file.lower()
-        allowed = {n for n in files if f in n.lower()} or None
+        allowed = {n for n, e in files.items() if f in e.get("name", n).lower()} or None
     # keyword score (BM25)
     q = _tokens(query)
     scores: dict[int, float] = {}
@@ -405,7 +427,7 @@ def search(query: str, k: int = 5, file: str | None = None) -> list[dict[str, An
                 v = _unpack(f["vectors"][i])
                 vn = math.sqrt(sum(x * x for x in v)) or 1
                 sims.append((sum(a * b for a, b in zip(qv, v)) / (qn * vn), j))
-            sem_rank = [j for s, j in sorted(sims, reverse=True)[:50] if s > 0.3]
+            sem_rank = [j for s, j in sorted(sims, reverse=True)[:50] if s > min_sim]
     # combine both lists (reciprocal rank fusion)
     fused: dict[int, float] = {}
     for rank_list in (kw_rank, sem_rank):
@@ -414,7 +436,8 @@ def search(query: str, k: int = 5, file: str | None = None) -> list[dict[str, An
     out = []
     for j in sorted(fused, key=fused.get, reverse=True)[:k]:
         name, i = bm["refs"][j]
-        out.append({"file": name, "passage": i + 1, "of": len(files[name]["chunks"]), "text": files[name]["chunks"][i]})
+        out.append({"key": name, "passage": i + 1, "of": len(files[name]["chunks"]), "text": files[name]["chunks"][i],
+                    "score": fused[j], "keyword": j in scores})
     return out
 
 
