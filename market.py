@@ -368,9 +368,10 @@ class DemoMarket:
 
 
 def build_market() -> RobinhoodMarket | DemoMarket:
-    url = os.environ.get("ROBINHOOD_MCP_URL", "").strip()
+    from netguard import user_env   # also reads values saved with setx, from a terminal opened before them
+    url = user_env("ROBINHOOD_MCP_URL")
     if url:
-        return RobinhoodMarket(url, os.environ.get("ROBINHOOD_MCP_TOKEN") or None)
+        return RobinhoodMarket(url, user_env("ROBINHOOD_MCP_TOKEN") or None)
     return DemoMarket()
 
 
