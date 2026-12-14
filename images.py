@@ -89,9 +89,27 @@ def _local(prompt: str, w: int, h: int) -> bytes:
     try:
         r = httpx.post(f"{SD_URL}/sdapi/v1/txt2img", json=body, timeout=httpx.Timeout(600, connect=3))
         r.raise_for_status()
-        return base64.b64decode(r.json()["images"][0].split(",", 1)[-1])
-    except (httpx.HTTPError, KeyError, IndexError, ValueError) as err:
+        images_out = r.json().get("images") or []
+    except (httpx.HTTPError, ValueError) as err:
         raise ImageError(f"Your Stable Diffusion at {SD_URL} didn't make the picture ({err}).") from None
+    if not images_out:          # SD.Next answers with no picture when no model is loaded or generation failed
+        raise ImageError(_sd_empty_reason())
+    return base64.b64decode(images_out[0].split(",", 1)[-1])
+
+
+def _sd_empty_reason() -> str:
+    """Why Stable Diffusion sent back no picture, as far as its API can tell us."""
+    try:
+        models = httpx.get(f"{SD_URL}/sdapi/v1/sd-models", timeout=10).json()
+        loaded = (httpx.get(f"{SD_URL}/sdapi/v1/options", timeout=10).json() or {}).get("sd_model_checkpoint")
+    except (httpx.HTTPError, ValueError):
+        models, loaded = None, None
+    if models == [] or (models is not None and not loaded):
+        return ("Your Stable Diffusion is running but has no picture model loaded, so it made nothing. Open "
+                f"{SD_URL}, download a model (SD.Next: Models → Reference / Huggingface tab, or put a .safetensors "
+                "file in its models\\Stable-diffusion folder), pick it in the model box at the top, then ask again.")
+    return (f"Your Stable Diffusion at {SD_URL} sent back no picture. Its own window (the terminal running "
+            f"it) shows why; the model loaded is {loaded or 'unknown'}.")
 
 
 def _fetch(url: str, headers: dict, model: str) -> bytes:
