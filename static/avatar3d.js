@@ -9,6 +9,10 @@ const C = { hoodie: 0x2f9bff, hoodieDark: 0x2378cc, pants: 0x1f2a44, cap: 0xff8c
   skinDark: 0xc9946a, hair: 0x2b1d14, shoes: 0xf2f2f2, sole: 0x9aa0ab, shades: 0x101014, eyeWhite: 0xffffff, pupil: 0x1a1a22,
   brow: 0x2b1d14, cheek: 0xff7a8a };
 
+// the looks Lala can have (🎭 button on the avatar cycles through them)
+const LOOKS = { classic: "hoodie and cap", suit: "smart suit", astro: "astronaut", holo: "hologram", orb: "AI orb", agent: "AI head" };
+const DEFAULT_LOOK = "classic";
+
 // ------------------------------------------------------------------ moods: face + body targets
 const BASE = {
   headX: 0, headY: 0, headZ: 0, torsoX: 0, torsoZ: 0, bodyY: 0, bodyRotY: 0,
@@ -154,15 +158,19 @@ class Avatar3D {
   addLookButton() {
     const b = document.createElement("button");
     b.type = "button"; b.className = "look-btn ghost";
-    b.onclick = (e) => { e.stopPropagation(); this.setLook(this.look === "classic" ? "agent" : "classic"); };
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const names = Object.keys(LOOKS);
+      this.setLook(names[(names.indexOf(this.look) + 1) % names.length]);
+    };
     this.lookBtn = b; this.updateLookBtn();
     this.host.append(b);
   }
   updateLookBtn() {
     const b = this.lookBtn;
     if (this.model) { b.remove(); return; }
-    b.textContent = this.look === "classic" ? "✨" : "🧢";
-    b.title = this.look === "classic" ? "Make Lala a sleek AI agent" : "Back to Lala in his hoodie and cap";
+    b.textContent = "🎭";
+    b.title = `Change Lala's look (now: ${LOOKS[this.look]})`;
   }
 
   resize() {
@@ -223,7 +231,7 @@ class Avatar3D {
   }
 
   // which look: "agent" (the sleek AI head, default) or "classic" (hoodie and cap); remembered in this browser
-  get look() { try { return localStorage.getItem("lala-look") === "classic" ? "classic" : "agent"; } catch { return "agent"; } }
+  get look() { try { const l = localStorage.getItem("lala-look"); return LOOKS[l] ? l : DEFAULT_LOOK; } catch { return DEFAULT_LOOK; } }
   setLook(look) {
     try { localStorage.setItem("lala-look", look); } catch {}
     if (!this.model) { this.buildBody(); this.mouthKey = ""; }
@@ -235,14 +243,26 @@ class Avatar3D {
     const body = new THREE.Group(); this.root.add(body); this.body = body;
     const mat = (c, e = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, ...e });
     const box = (w, h, d, m, x = 0, y = 0, z = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); return b; };
-    this.root.position.y = 0; this.shadow.visible = true; this.orbit = null; this.core = null;
-    if (this.look === "classic") this.buildClassic(body, mat, box); else this.buildAgent(body, mat, box);
-    this.propTop = this.look === "classic" ? 1.45 : 1.75;
+    this.root.position.y = 0; this.shadow.visible = true; this.orbit = null; this.orbit2 = null; this.core = null;
+    this.holo = null; this.floaty = false;
+    const look = this.look;
+    if (look === "agent") this.buildAgent(body, mat, box);
+    else if (look === "orb") this.buildOrb(body, mat, box);
+    else this.buildClassic(body, mat, box, look);
+    this.propTop = look === "agent" ? 1.75 : look === "orb" ? 1.3 : look === "astro" ? 1.6 : 1.45;
   }
 
-  buildClassic(body, mat, box) {
-    const M = { hoodie: mat(C.hoodie), hoodieDark: mat(C.hoodieDark), pants: mat(C.pants), cap: mat(C.cap), capDark: mat(C.capDark),
-      skin: mat(C.skin), skinDark: mat(C.skinDark), hair: mat(C.hair), shoes: mat(C.shoes), sole: mat(C.sole),
+  // the blocky Lala, dressed for each look: "classic" (hoodie and cap), "suit", "astro" (astronaut), "holo" (hologram)
+  buildClassic(body, mat, box, style = "classic") {
+    const P = {
+      classic: {},
+      suit: { hoodie: 0x1f2a44, hoodieDark: 0x182238, pants: 0x262b36, shoes: 0x1b1b1f, sole: 0x3a3a40 },
+      astro: { hoodie: 0xf1f3f7, hoodieDark: 0xc7cfdb, pants: 0xe9edf3, shoes: 0x8a93a3, sole: 0x5b6372 },
+      holo: {},
+    }[style] || {};
+    const col = (k) => P[k] ?? C[k];
+    const M = { hoodie: mat(col("hoodie")), hoodieDark: mat(col("hoodieDark")), pants: mat(col("pants")), cap: mat(C.cap), capDark: mat(C.capDark),
+      skin: mat(C.skin), skinDark: mat(C.skinDark), hair: mat(C.hair), shoes: mat(col("shoes")), sole: mat(col("sole")),
       shades: mat(C.shades, { roughness: 0.15, metalness: 0.6 }), white: mat(C.eyeWhite, { roughness: 0.3 }),
       pupil: mat(C.pupil, { roughness: 0.2 }), brow: mat(C.brow), string: mat(0xf2f2f2) };
     // legs (pivot at the hips)
@@ -257,9 +277,21 @@ class Avatar3D {
     const torso = new THREE.Group(); torso.position.y = 0.82; body.add(torso); this.torso = torso;
     torso.add(box(1.12, 1.02, 0.64, M.hoodie, 0, 0.52, 0));
     torso.add(box(1.14, 0.12, 0.66, M.hoodieDark, 0, 0.06, 0));                      // waistband
-    torso.add(box(0.62, 0.26, 0.04, M.hoodieDark, 0, 0.3, 0.33));                     // front pocket
-    torso.add(box(0.035, 0.26, 0.03, M.string, -0.12, 0.78, 0.34), box(0.035, 0.22, 0.03, M.string, 0.12, 0.8, 0.34));  // drawstrings
-    torso.add(box(0.9, 0.34, 0.3, M.hoodieDark, 0, 1.02, -0.27));                     // hood resting on his back
+    if (style === "suit") {                                                            // shirt, tie and lapels
+      torso.add(box(0.34, 0.5, 0.02, mat(0xf4f6fa), 0, 0.78, 0.325));
+      torso.add(box(0.11, 0.42, 0.02, mat(0xc0392b), 0, 0.74, 0.34), box(0.15, 0.08, 0.025, mat(0xa93226), 0, 0.98, 0.34));
+      [-1, 1].forEach((sd) => { const l = box(0.12, 0.5, 0.02, M.hoodieDark, sd * 0.2, 0.78, 0.335); l.rotation.z = sd * 0.35; torso.add(l); });
+      torso.add(box(0.12, 0.05, 0.02, mat(0xf4f6fa), -0.36, 0.86, 0.33));             // pocket square
+    } else if (style === "astro") {                                                     // chest panel and backpack
+      torso.add(box(0.46, 0.3, 0.04, mat(0xd9dee7), 0, 0.5, 0.33));
+      [[0xff5d6c, -0.12], [0x3ddc97, 0], [0x2f9bff, 0.12]].forEach(([c, x]) => torso.add(box(0.07, 0.07, 0.03, mat(c, { emissive: c, emissiveIntensity: 0.6 }), x, 0.54, 0.36)));
+      torso.add(box(0.9, 0.9, 0.36, mat(0xdfe4ec), 0, 0.55, -0.48));
+      torso.add(box(0.26, 0.1, 0.03, mat(0x2f9bff), 0, 0.88, 0.33));                   // name patch
+    } else {
+      torso.add(box(0.62, 0.26, 0.04, M.hoodieDark, 0, 0.3, 0.33));                   // front pocket
+      torso.add(box(0.035, 0.26, 0.03, M.string, -0.12, 0.78, 0.34), box(0.035, 0.22, 0.03, M.string, 0.12, 0.8, 0.34));  // drawstrings
+      torso.add(box(0.9, 0.34, 0.3, M.hoodieDark, 0, 1.02, -0.27));                   // hood resting on his back
+    }
     // arms: shoulder -> elbow -> hand
     const arm = (x) => {
       const sh2 = new THREE.Group(); sh2.position.set(x, 0.9, 0); torso.add(sh2);
@@ -284,12 +316,18 @@ class Avatar3D {
     head.add(box(0.1, 0.26, 0.5, M.hair, -0.5, 0.66, -0.05), box(0.1, 0.26, 0.5, M.hair, 0.5, 0.66, -0.05)); // sideburns
     head.add(box(1.02, 0.25, 0.5, M.hair, 0, 0.8, -0.22));                            // hair at the back
     head.add(box(0.1, 0.09, 0.07, M.skinDark, 0, 0.4, 0.47));                         // nose
-    // cap with the shades resting on top
-    head.add(box(1.08, 0.34, 0.98, M.cap, 0, 1.03, -0.02));
-    head.add(box(1.1, 0.08, 1.0, M.capDark, 0, 0.88, -0.02));
-    head.add(box(0.92, 0.06, 0.52, M.cap, 0, 0.9, 0.68));                             // brim
-    head.add(box(0.14, 0.06, 0.14, M.capDark, 0, 1.23, -0.02));                       // button
-    head.add(box(0.3, 0.12, 0.05, M.shades, -0.2, 1.07, 0.5), box(0.3, 0.12, 0.05, M.shades, 0.2, 1.07, 0.5), box(0.12, 0.03, 0.04, M.shades, 0, 1.09, 0.5));
+    if (style === "classic" || style === "holo") {
+      // cap with the shades resting on top
+      head.add(box(1.08, 0.34, 0.98, M.cap, 0, 1.03, -0.02));
+      head.add(box(1.1, 0.08, 1.0, M.capDark, 0, 0.88, -0.02));
+      head.add(box(0.92, 0.06, 0.52, M.cap, 0, 0.9, 0.68));                           // brim
+      head.add(box(0.14, 0.06, 0.14, M.capDark, 0, 1.23, -0.02));                     // button
+      head.add(box(0.3, 0.12, 0.05, M.shades, -0.2, 1.07, 0.5), box(0.3, 0.12, 0.05, M.shades, 0.2, 1.07, 0.5), box(0.12, 0.03, 0.04, M.shades, 0, 1.09, 0.5));
+    } else {
+      // neat short hair with a side part
+      head.add(box(1.04, 0.2, 0.94, M.hair, 0, 0.98, -0.02));
+      head.add(box(0.7, 0.12, 0.1, M.hair, 0.12, 0.9, 0.44), box(0.3, 0.08, 0.08, M.hair, -0.32, 0.9, 0.44));
+    }
     // eyes (white + pupil + shine), brows, cheeks, mouth
     this.eyes = [-0.22, 0.22].map((x) => {
       const g2 = new THREE.Group(); g2.position.set(x, 0.56, 0.455); head.add(g2);
@@ -305,7 +343,67 @@ class Avatar3D {
     });
     const mouth = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.37), new THREE.MeshBasicMaterial({ map: this.mouthTex, transparent: true }));
     mouth.position.set(0, 0.18, 0.453); head.add(mouth);
+    if (style === "astro") {                                                             // glass helmet and collar ring
+      const glass = new THREE.Mesh(new THREE.SphereGeometry(0.86, 40, 28),
+        new THREE.MeshStandardMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0.2, depthWrite: false }));
+      glass.position.y = 0.52; head.add(glass);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.08, 14, 48), mat(0xc7cfdb, { metalness: 0.4, roughness: 0.3 }));
+      ring.rotation.x = Math.PI / 2; ring.position.y = 1.1; torso.add(ring);
+    }
+    if (style === "holo") {                                                              // see-through glowing light
+      const holo = new THREE.MeshBasicMaterial({ color: 0x5ff4ff, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false });
+      const edge = new THREE.LineBasicMaterial({ color: 0x9ffaff, transparent: true, opacity: 0.85 });
+      const meshes = [];
+      body.traverse((o) => { if (o.isMesh && o.material !== mouth.material && !this.cheeks.includes(o)) meshes.push(o); });
+      meshes.forEach((o) => { o.material = holo; o.add(new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry), edge)); });
+      this.holo = { holo, edge };
+      this.shadow.visible = false;
+    }
+  }
 
+  // the AI orb: a glowing sphere of light with a face, two turning rings, floating gently (no body)
+  buildOrb(body, mat, box) {
+    const glow = (c, i = 1.8) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: i, roughness: 0.3 });
+    const ring = (r, t, m) => new THREE.Mesh(new THREE.TorusGeometry(r, t, 12, 96), m);
+    this.floaty = true;
+    const torso = new THREE.Group(); torso.position.y = 0.82; body.add(torso); this.torso = torso;
+    this.legs = [0, 1].map(() => { const g = new THREE.Group(); body.add(g); return g; });
+    const arm = () => { const sh2 = new THREE.Group(), el = new THREE.Group(); sh2.add(el); torso.add(sh2); return { sh: sh2, el, hand: el }; };
+    this.armR = arm(); this.armL = arm();
+    this.thumb = new THREE.Group(); this.armL.el.add(this.thumb);
+    const neck = new THREE.Group(); neck.position.y = 0.55; torso.add(neck); this.neck = neck;
+    const head = new THREE.Group(); head.position.y = 0; neck.add(head); this.head = head;
+    // the orb: a deep blue core inside a soft glowing shell
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.62, 48, 32), new THREE.MeshStandardMaterial({
+      color: 0x3b2fd9, emissive: 0x5b3cff, emissiveIntensity: 0.9, roughness: 0.25, metalness: 0.1 }));
+    core.position.y = 0.5; head.add(core);
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(0.78, 48, 32), new THREE.MeshBasicMaterial({
+      color: 0x7af0ff, transparent: true, opacity: 0.14, blending: THREE.AdditiveBlending, depthWrite: false }));
+    shell.position.y = 0.5; head.add(shell);
+    const halo = document.createElement("canvas"); halo.width = halo.height = 128;
+    const g = halo.getContext("2d"), grd = g.createRadialGradient(64, 64, 10, 64, 64, 64);
+    grd.addColorStop(0, "rgba(122,240,255,0.55)"); grd.addColorStop(1, "rgba(122,240,255,0)"); g.fillStyle = grd; g.fillRect(0, 0, 128, 128);
+    const glowSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(halo), transparent: true, depthWrite: false }));
+    glowSprite.scale.set(2.6, 2.6, 1); glowSprite.position.y = 0.5; head.add(glowSprite);
+    // face
+    this.eyes = [-0.2, 0.2].map((x) => {
+      const g2 = new THREE.Group(); g2.position.set(x, 0.62, 0.6); g2.rotation.y = x * 0.9; head.add(g2);
+      g2.add(box(0.14, 0.22, 0.02, glow(0xffffff, 1.6)));
+      const pupil = box(0.07, 0.1, 0.02, glow(0x7af0ff, 2.2), 0, -0.02, 0.012); g2.add(pupil);
+      return { g: g2, pupil };
+    });
+    this.brows = [-0.2, 0.2].map((x) => { const b = box(0.16, 0.03, 0.02, glow(0xffffff, 1.2), x, 0.8, 0.5); b.rotation.y = x * 0.9; head.add(b); return b; });
+    this.cheeks = [-0.33, 0.33].map((x) => {
+      const c = new THREE.Mesh(new THREE.CircleGeometry(0.07, 18), new THREE.MeshBasicMaterial({ color: 0xff7ad9, transparent: true, opacity: 0.4 }));
+      c.position.set(x, 0.42, 0.53); c.rotation.y = x * 1.4; head.add(c); return c;
+    });
+    const mouth = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.24), new THREE.MeshBasicMaterial({ map: this.mouthTex, transparent: true }));
+    mouth.position.set(0, 0.34, 0.6); head.add(mouth);
+    // rings
+    this.orbit = ring(1.05, 0.012, glow(0x7af0ff, 1.4)); this.orbit.position.y = 0.5; this.orbit.rotation.set(1.3, 0, 0.25); head.add(this.orbit);
+    this.orbit2 = ring(1.2, 0.008, glow(0xff7ad9, 1.2)); this.orbit2.position.y = 0.5; this.orbit2.rotation.set(1.1, 0.5, -0.4); head.add(this.orbit2);
+    this.root.position.y = 0.9;
+    this.shadow.visible = true;
   }
 
   // the AI agent: a sleek head and shoulders (no arms or legs) with glowing eyes, light lines and an orbit ring.
@@ -370,7 +468,7 @@ class Avatar3D {
     this.mouthKey = key;
     const g = this.mouthCanvas.getContext("2d"), W = 160, H = 96;
     g.clearRect(0, 0, W, H);
-    const bot = this.look !== "classic";
+    const bot = ["agent", "orb", "holo"].includes(this.look);
     g.lineCap = "round"; g.lineJoin = "round"; g.strokeStyle = bot ? "#5ff4ff" : "#3a1d1d"; g.lineWidth = 9;
     const inside = bot ? "#0f3d52" : "#5a1820", teeth = bot ? "#bffaff" : "#ffffff", tongue = bot ? "#ff7ad9" : "#ff7a8a";
     const openShape = (w, h, curve) => {   // an open mouth: width, height, corners up (+) or down (-)
@@ -537,7 +635,12 @@ class Avatar3D {
     this.brows[0].rotation.z = p.browRz; this.brows[0].position.y = 0.8 + p.browRy;
     this.brows[1].rotation.z = p.browLz; this.brows[1].position.y = 0.8 + p.browLy;
     this.cheeks.forEach((c) => { c.material.opacity = Math.max(0, Math.min(0.9, p.cheeks)) * 0.75; });
-    if (this.orbit) this.orbit.rotation.z = performance.now() / 2400;
+    const now = performance.now();
+    if (this.orbit) this.orbit.rotation.z = now / 2400;
+    if (this.orbit2) this.orbit2.rotation.z = -now / 3100;
+    if (this.floaty) { this.body.position.y = p.bodyY + Math.sin(now / 700) * 0.08; this.shadow.position.y = 0.005 - 0.9; }
+    else this.shadow.position.y = 0.005;
+    if (this.holo) { const f = Math.random() < 0.04 ? 0.5 : 1; this.holo.holo.opacity = 0.26 * f + Math.sin(now / 160) * 0.03; this.holo.edge.opacity = 0.8 * f; }
     if (this.core) this.core.scale.setScalar(0.06 * (1 + breathe * 25));
   }
 
