@@ -1,5 +1,5 @@
-// Lala's 3D avatar for the left panel: a blocky, fully posable Lala (blue hoodie, orange cap with shades
-// resting on it) with an expressive face (eyes, brows, cheeks and a live-drawn mouth), moods, gestures,
+// Lala's 3D avatar for the left panel: a friendly robot (default) or the blocky Lala in his blue hoodie and orange
+// cap (🧢 / 🤖 button on the avatar switches), fully posable, with an expressive face (eyes, brows, cheeks and a live-drawn mouth), moods, gestures,
 // talking/listening/working states, idle life (breathing, blinking, looking at your pointer) and little
 // floating props (thought bubble, ?, !, Zzz, tears, sparkles, hearts, notes). All original, built from boxes.
 import * as THREE from "three";
@@ -133,8 +133,10 @@ class Avatar3D {
     const key = new THREE.DirectionalLight(0xfff0dd, 1.9); key.position.set(3, 5, 6); this.scene.add(key);
     const rim = new THREE.DirectionalLight(0x9f7aff, 1.2); rim.position.set(-4, 3, -4); this.scene.add(rim);
     this.build();
+    this.addLookButton();
     // your own character (static/avatar/lala.fbx, e.g. from MakeHuman) replaces the blocky Lala when it's there
-    loadModelAvatar(this).catch((err) => console.warn("Lala avatar: couldn't load the model file", err));
+    loadModelAvatar(this).then(() => this.updateLookBtn())
+      .catch((err) => console.warn("Lala avatar: couldn't load the model file", err));
     new ResizeObserver(() => this.resize()).observe(this.host);
     this.resize();
     window.addEventListener("pointermove", (e) => { this.pointer = { x: e.clientX, y: e.clientY, t: performance.now() }; });
@@ -149,6 +151,20 @@ class Avatar3D {
     return true;
   }
 
+  addLookButton() {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "look-btn ghost";
+    b.onclick = (e) => { e.stopPropagation(); this.setLook(this.look === "classic" ? "bot" : "classic"); };
+    this.lookBtn = b; this.updateLookBtn();
+    this.host.append(b);
+  }
+  updateLookBtn() {
+    const b = this.lookBtn;
+    if (this.model) { b.remove(); return; }
+    b.textContent = this.look === "classic" ? "🤖" : "🧢";
+    b.title = this.look === "classic" ? "Make Lala a robot" : "Back to Lala in his hoodie and cap";
+  }
+
   resize() {
     const w = this.host.clientWidth, h = this.host.clientHeight;
     if (!w || !h) return;
@@ -161,12 +177,7 @@ class Avatar3D {
   build() {
     const mat = (c, e = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, ...e });
     const box = (w, h, d, m, x = 0, y = 0, z = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); return b; };
-    const M = { hoodie: mat(C.hoodie), hoodieDark: mat(C.hoodieDark), pants: mat(C.pants), cap: mat(C.cap), capDark: mat(C.capDark),
-      skin: mat(C.skin), skinDark: mat(C.skinDark), hair: mat(C.hair), shoes: mat(C.shoes), sole: mat(C.sole),
-      shades: mat(C.shades, { roughness: 0.15, metalness: 0.6 }), white: mat(C.eyeWhite, { roughness: 0.3 }),
-      pupil: mat(C.pupil, { roughness: 0.2 }), brow: mat(C.brow), string: mat(0xf2f2f2) };
     const root = new THREE.Group(); this.scene.add(root); this.root = root;
-    const body = new THREE.Group(); root.add(body); this.body = body;
     // shadow on the floor
     const sh = document.createElement("canvas"); sh.width = sh.height = 64;
     const g = sh.getContext("2d"); const grd = g.createRadialGradient(32, 32, 2, 32, 32, 32);
@@ -174,6 +185,65 @@ class Avatar3D {
     this.shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.9), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sh), transparent: true, depthWrite: false }));
     this.shadow.rotation.x = -Math.PI / 2; this.shadow.position.y = 0.005; root.add(this.shadow);
 
+    this.mouthCanvas = document.createElement("canvas"); this.mouthCanvas.width = 160; this.mouthCanvas.height = 96;
+    this.mouthTex = new THREE.CanvasTexture(this.mouthCanvas); this.mouthTex.colorSpace = THREE.SRGBColorSpace;
+    this.buildBody();
+
+    // floating props
+    const sprite = (draw, size = 0.5) => {
+      const c = document.createElement("canvas"); c.width = c.height = 128;
+      draw(c.getContext("2d"));
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false }));
+      s.scale.set(size, size, 1); s.visible = false; this.scene.add(s); return s;
+    };
+    const text = (str, color, font = "900 96px Nunito, Arial") => (g3) => {
+      g3.font = font; g3.textAlign = "center"; g3.textBaseline = "middle"; g3.lineWidth = 12; g3.strokeStyle = "#1a1530";
+      g3.strokeText(str, 64, 68); g3.fillStyle = color; g3.fillText(str, 64, 68);
+    };
+    const star = (g3, x, y, r, color) => {
+      g3.fillStyle = color; g3.beginPath();
+      for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, rr = i % 2 ? r * 0.35 : r; g3.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+      g3.fill();
+    };
+    this.props = {
+      question: [sprite(text("?", "#ffd166"), 0.75)],
+      exclaim: [sprite(text("!", "#ff5d6c"), 0.75)],
+      zzz: [0, 1, 2].map(() => sprite(text("Z", "#a4b3ff", "900 80px Nunito, Arial"), 0.42)),
+      tear: [sprite((g3) => { g3.fillStyle = "#6ec6ff"; g3.beginPath(); g3.moveTo(64, 14); g3.bezierCurveTo(112, 80, 96, 118, 64, 118);
+        g3.bezierCurveTo(32, 118, 16, 80, 64, 14); g3.fill(); g3.fillStyle = "#ffffffaa"; g3.fillRect(52, 74, 10, 22); }, 0.2)],
+      sparkles: [0, 1, 2].map(() => sprite((g3) => star(g3, 64, 64, 56, "#ffe066"), 0.32)),
+      notes: [0, 1].map((i) => sprite(text(i ? "♫" : "♪", "#c79bff", "900 96px Arial"), 0.45)),
+      bubble: [sprite((g3) => {
+        g3.fillStyle = "#ffffff"; g3.strokeStyle = "#1a1530"; g3.lineWidth = 6;
+        for (const [x, y, r] of [[64, 54, 44], [30, 60, 26], [98, 60, 26], [64, 30, 26]]) { g3.beginPath(); g3.arc(x, y, r, 0, 7); g3.fill(); }
+      }, 1.05), ...[0, 1, 2].map((i) => sprite((g3) => { g3.fillStyle = "#ffffff"; g3.beginPath(); g3.arc(64, 64, 50, 0, 7); g3.fill(); }, 0.12 + i * 0.07))],
+      dots: [0, 1, 2].map(() => sprite((g3) => { g3.fillStyle = "#1a1530"; g3.beginPath(); g3.arc(64, 64, 44, 0, 7); g3.fill(); }, 0.1)),
+      ear: [sprite(text("👂", "#fff", "90px 'Segoe UI Emoji', 'Apple Color Emoji', sans-serif"), 0.4)],
+    };
+  }
+
+  // which look: "bot" (the robot, default) or "classic" (hoodie and cap); remembered in this browser
+  get look() { try { return localStorage.getItem("lala-look") || "bot"; } catch { return "bot"; } }
+  setLook(look) {
+    try { localStorage.setItem("lala-look", look); } catch {}
+    if (!this.model) { this.buildBody(); this.mouthKey = ""; }
+    this.lookBtn && this.updateLookBtn();
+  }
+
+  buildBody() {
+    if (this.body) this.root.remove(this.body);
+    const body = new THREE.Group(); this.root.add(body); this.body = body;
+    const mat = (c, e = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, ...e });
+    const box = (w, h, d, m, x = 0, y = 0, z = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); return b; };
+    if (this.look === "classic") this.buildClassic(body, mat, box); else this.buildBot(body, mat, box);
+    this.propTop = this.look === "classic" ? 1.45 : 1.6;
+  }
+
+  buildClassic(body, mat, box) {
+    const M = { hoodie: mat(C.hoodie), hoodieDark: mat(C.hoodieDark), pants: mat(C.pants), cap: mat(C.cap), capDark: mat(C.capDark),
+      skin: mat(C.skin), skinDark: mat(C.skinDark), hair: mat(C.hair), shoes: mat(C.shoes), sole: mat(C.sole),
+      shades: mat(C.shades, { roughness: 0.15, metalness: 0.6 }), white: mat(C.eyeWhite, { roughness: 0.3 }),
+      pupil: mat(C.pupil, { roughness: 0.2 }), brow: mat(C.brow), string: mat(0xf2f2f2) };
     // legs (pivot at the hips)
     this.legs = [-0.27, 0.27].map((x) => {
       const hip = new THREE.Group(); hip.position.set(x, 0.86, 0); body.add(hip);
@@ -232,42 +302,81 @@ class Avatar3D {
       const c = new THREE.Mesh(new THREE.CircleGeometry(0.085, 18), new THREE.MeshBasicMaterial({ color: C.cheek, transparent: true, opacity: 0.4 }));
       c.position.set(x, 0.32, 0.452); head.add(c); return c;
     });
-    this.mouthCanvas = document.createElement("canvas"); this.mouthCanvas.width = 160; this.mouthCanvas.height = 96;
-    this.mouthTex = new THREE.CanvasTexture(this.mouthCanvas); this.mouthTex.colorSpace = THREE.SRGBColorSpace;
     const mouth = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.37), new THREE.MeshBasicMaterial({ map: this.mouthTex, transparent: true }));
     mouth.position.set(0, 0.18, 0.453); head.add(mouth);
 
-    // floating props
-    const sprite = (draw, size = 0.5) => {
-      const c = document.createElement("canvas"); c.width = c.height = 128;
-      draw(c.getContext("2d"));
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false }));
-      s.scale.set(size, size, 1); s.visible = false; this.scene.add(s); return s;
+  }
+
+  // the robot: same joints, face and animation as the classic Lala, in brushed metal with a glowing visor face
+  buildBot(body, mat, box) {
+    const metal = mat(0xe8edf5, { roughness: 0.3, metalness: 0.15 }), dark = mat(0x3a4252, { roughness: 0.4, metalness: 0.3 });
+    const accent = mat(0x2f9bff, { roughness: 0.4, metalness: 0.3 }), joint = mat(0x6b7588, { roughness: 0.3, metalness: 0.35 });
+    const glow = (c, i = 1.6) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: i, roughness: 0.3 });
+    const cyan = glow(0x5ff4ff), orange = glow(0xff8c1a, 1.2), visor = mat(0x0b1220, { roughness: 0.12, metalness: 0.4 });
+    const ball = (r, m, x = 0, y = 0, z = 0) => { const b = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), m); b.position.set(x, y, z); return b; };
+    const cyl = (r, h, m, x = 0, y = 0, z = 0, rx = 0, rz = 0) => {
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 20), m); c.position.set(x, y, z); c.rotation.set(rx, 0, rz); return c; };
+    // legs
+    this.legs = [-0.27, 0.27].map((x) => {
+      const hip = new THREE.Group(); hip.position.set(x, 0.86, 0); body.add(hip);
+      hip.add(ball(0.16, joint));
+      hip.add(box(0.3, 0.34, 0.32, metal, 0, -0.2, 0));
+      hip.add(ball(0.13, joint, 0, -0.42, 0));
+      hip.add(box(0.28, 0.3, 0.3, metal, 0, -0.58, 0));
+      hip.add(box(0.4, 0.16, 0.54, dark, 0, -0.78, 0.07));
+      hip.add(box(0.06, 0.06, 0.02, cyan, 0, -0.76, 0.35));                          // toe light
+      return hip;
+    });
+    // torso
+    const torso = new THREE.Group(); torso.position.y = 0.82; body.add(torso); this.torso = torso;
+    torso.add(box(0.7, 0.14, 0.5, joint, 0, 0.04, 0));                                 // waist
+    torso.add(box(1.1, 0.86, 0.66, metal, 0, 0.56, 0));                                // chest
+    torso.add(box(1.12, 0.1, 0.68, accent, 0, 0.18, 0), box(1.12, 0.1, 0.68, accent, 0, 0.94, 0));
+    torso.add(box(0.5, 0.36, 0.03, visor, 0, 0.56, 0.34));                             // chest panel
+    this.core = ball(0.09, cyan, 0, 0.6, 0.36); torso.add(this.core);                  // glowing core
+    [-0.14, 0, 0.14].forEach((x) => torso.add(box(0.07, 0.03, 0.02, orange, x, 0.44, 0.36)));
+    torso.add(box(0.5, 0.42, 0.24, dark, 0, 0.6, -0.42));                              // backpack
+    // arms
+    const arm = (x) => {
+      const sh2 = new THREE.Group(); sh2.position.set(x, 0.9, 0); torso.add(sh2);
+      sh2.add(ball(0.19, accent));
+      sh2.add(box(0.24, 0.42, 0.26, metal, 0, -0.26, 0));
+      const el = new THREE.Group(); el.position.y = -0.5; sh2.add(el);
+      el.add(ball(0.13, joint));
+      el.add(box(0.25, 0.36, 0.27, metal, 0, -0.2, 0));
+      el.add(box(0.27, 0.06, 0.29, accent, 0, -0.38, 0));
+      const hand = box(0.24, 0.2, 0.25, dark, 0, -0.52, 0); el.add(hand);
+      return { sh: sh2, el, hand };
     };
-    const text = (str, color, font = "900 96px Nunito, Arial") => (g3) => {
-      g3.font = font; g3.textAlign = "center"; g3.textBaseline = "middle"; g3.lineWidth = 12; g3.strokeStyle = "#1a1530";
-      g3.strokeText(str, 64, 68); g3.fillStyle = color; g3.fillText(str, 64, 68);
-    };
-    const star = (g3, x, y, r, color) => {
-      g3.fillStyle = color; g3.beginPath();
-      for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, rr = i % 2 ? r * 0.35 : r; g3.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
-      g3.fill();
-    };
-    this.props = {
-      question: [sprite(text("?", "#ffd166"), 0.75)],
-      exclaim: [sprite(text("!", "#ff5d6c"), 0.75)],
-      zzz: [0, 1, 2].map(() => sprite(text("Z", "#a4b3ff", "900 80px Nunito, Arial"), 0.42)),
-      tear: [sprite((g3) => { g3.fillStyle = "#6ec6ff"; g3.beginPath(); g3.moveTo(64, 14); g3.bezierCurveTo(112, 80, 96, 118, 64, 118);
-        g3.bezierCurveTo(32, 118, 16, 80, 64, 14); g3.fill(); g3.fillStyle = "#ffffffaa"; g3.fillRect(52, 74, 10, 22); }, 0.2)],
-      sparkles: [0, 1, 2].map(() => sprite((g3) => star(g3, 64, 64, 56, "#ffe066"), 0.32)),
-      notes: [0, 1].map((i) => sprite(text(i ? "♫" : "♪", "#c79bff", "900 96px Arial"), 0.45)),
-      bubble: [sprite((g3) => {
-        g3.fillStyle = "#ffffff"; g3.strokeStyle = "#1a1530"; g3.lineWidth = 6;
-        for (const [x, y, r] of [[64, 54, 44], [30, 60, 26], [98, 60, 26], [64, 30, 26]]) { g3.beginPath(); g3.arc(x, y, r, 0, 7); g3.fill(); }
-      }, 1.05), ...[0, 1, 2].map((i) => sprite((g3) => { g3.fillStyle = "#ffffff"; g3.beginPath(); g3.arc(64, 64, 50, 0, 7); g3.fill(); }, 0.12 + i * 0.07))],
-      dots: [0, 1, 2].map(() => sprite((g3) => { g3.fillStyle = "#1a1530"; g3.beginPath(); g3.arc(64, 64, 44, 0, 7); g3.fill(); }, 0.1)),
-      ear: [sprite(text("👂", "#fff", "90px 'Segoe UI Emoji', 'Apple Color Emoji', sans-serif"), 0.4)],
-    };
+    this.armR = arm(-0.72);
+    this.armL = arm(0.72);
+    this.thumb = box(0.07, 0.16, 0.08, dark, 0.13, -0.47, 0.06); this.armL.el.add(this.thumb); this.thumb.visible = false;
+    // head
+    const neck = new THREE.Group(); neck.position.y = 1.08; torso.add(neck); this.neck = neck;
+    neck.add(cyl(0.13, 0.16, joint, 0, 0.05, 0));
+    const head = new THREE.Group(); head.position.y = 0.12; neck.add(head); this.head = head;
+    head.add(box(1.06, 0.96, 0.9, metal, 0, 0.48, 0));
+    head.add(box(1.08, 0.08, 0.92, accent, 0, 0.98, 0));                               // top trim
+    head.add(box(0.9, 0.78, 0.004, visor, 0, 0.48, 0.452));                              // face screen
+    [-1, 1].forEach((sd) => {                                                            // ear pods
+      head.add(cyl(0.17, 0.1, dark, sd * 0.58, 0.5, 0, 0, Math.PI / 2));
+      head.add(cyl(0.1, 0.11, cyan, sd * 0.585, 0.5, 0, 0, Math.PI / 2));
+    });
+    head.add(cyl(0.025, 0.36, joint, 0.22, 1.18, 0), ball(0.075, orange, 0.22, 1.38, 0));  // antenna
+    // face: glowing eyes (with a bright highlight as the "pupil"), LED brows, blush lights, screen mouth
+    this.eyes = [-0.22, 0.22].map((x) => {
+      const g2 = new THREE.Group(); g2.position.set(x, 0.56, 0.455); head.add(g2);
+      g2.add(box(0.2, 0.25, 0.02, cyan));
+      const pupil = box(0.1, 0.13, 0.02, glow(0xffffff, 2.2), 0, -0.02, 0.012); g2.add(pupil);
+      return { g: g2, pupil };
+    });
+    this.brows = [-0.22, 0.22].map((x) => { const b = box(0.24, 0.045, 0.03, cyan, x, 0.8, 0.46); head.add(b); return b; });
+    this.cheeks = [-0.32, 0.32].map((x) => {
+      const c = new THREE.Mesh(new THREE.CircleGeometry(0.07, 18), new THREE.MeshBasicMaterial({ color: 0xff7ad9, transparent: true, opacity: 0.4 }));
+      c.position.set(x, 0.32, 0.457); head.add(c); return c;
+    });
+    const mouth = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.37), new THREE.MeshBasicMaterial({ map: this.mouthTex, transparent: true }));
+    mouth.position.set(0, 0.2, 0.458); head.add(mouth);
   }
 
   // ---------------------------------------------------------------- mouth drawing
@@ -277,8 +386,9 @@ class Avatar3D {
     this.mouthKey = key;
     const g = this.mouthCanvas.getContext("2d"), W = 160, H = 96;
     g.clearRect(0, 0, W, H);
-    g.lineCap = "round"; g.lineJoin = "round"; g.strokeStyle = "#3a1d1d"; g.lineWidth = 9;
-    const inside = "#5a1820", teeth = "#ffffff", tongue = "#ff7a8a";
+    const bot = this.look !== "classic";
+    g.lineCap = "round"; g.lineJoin = "round"; g.strokeStyle = bot ? "#5ff4ff" : "#3a1d1d"; g.lineWidth = 9;
+    const inside = bot ? "#0f3d52" : "#5a1820", teeth = bot ? "#bffaff" : "#ffffff", tongue = bot ? "#ff7ad9" : "#ff7a8a";
     const openShape = (w, h, curve) => {   // an open mouth: width, height, corners up (+) or down (-)
       g.fillStyle = inside; g.beginPath();
       g.moveTo(W / 2 - w, H / 2 - curve);

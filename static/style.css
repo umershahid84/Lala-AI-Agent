@@ -695,3 +695,9 @@ body.conversation .resize-handle { display: none; }
   border-radius: 16px; background: var(--panel); border: 1px solid var(--panel-edge); box-shadow: 0 20px 60px rgba(0,0,0,.5); }
 .vault-gate-card h2 { margin: 0; font-size: 18px; }
 .vault-gate-card p { margin: 0; font-size: 13px; }
+
+/* 🤖 / 🧢 switch on the 3D avatar */
+.avatar3d:not(.floating) { position: relative; }
+.look-btn { position: absolute; top: 6px; right: 6px; z-index: 2; padding: 2px 7px; font-size: 15px; line-height: 20px; opacity: .55; }
+.look-btn:hover { opacity: 1; }
+.avatar3d.floating .look-btn { display: none; }
