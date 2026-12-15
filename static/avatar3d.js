@@ -10,8 +10,9 @@ const C = { hoodie: 0x2f9bff, hoodieDark: 0x2378cc, pants: 0x1f2a44, cap: 0xff8c
   brow: 0x2b1d14, cheek: 0xff7a8a };
 
 // the looks Lala can have (🎭 button on the avatar cycles through them)
-const LOOKS = { classic: "hoodie and cap", jacket: "leather jacket", suit: "smart suit", astro: "astronaut", holo: "hologram", orb: "AI orb", agent: "AI head" };
-const DEFAULT_LOOK = "classic";
+const LOOKS = { owl: "owl", cat: "cat", blob: "blob", wave: "voice wave", orb: "AI orb", classic: "hoodie and cap", jacket: "leather jacket",
+  suit: "smart suit", astro: "astronaut", holo: "hologram", agent: "AI head" };
+const DEFAULT_LOOK = "owl";
 
 // ------------------------------------------------------------------ moods: face + body targets
 const BASE = {
@@ -243,13 +244,17 @@ class Avatar3D {
     const body = new THREE.Group(); this.root.add(body); this.body = body;
     const mat = (c, e = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, ...e });
     const box = (w, h, d, m, x = 0, y = 0, z = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); return b; };
-    this.root.position.y = 0; this.shadow.visible = true; this.orbit = null; this.orbit2 = null; this.core = null;
-    this.holo = null; this.floaty = false;
+    this.root.position.y = 0; body.scale.setScalar(1); this.shadow.visible = true; this.orbit = null; this.orbit2 = null; this.core = null;
+    this.holo = null; this.floaty = false; this.jaw = null; this.tail = null; this.bars = null;
     const look = this.look;
     if (look === "agent") this.buildAgent(body, mat, box);
     else if (look === "orb") this.buildOrb(body, mat, box);
+    else if (look === "owl") this.buildOwl(body, mat);
+    else if (look === "cat") this.buildCat(body, mat);
+    else if (look === "blob") this.buildBlob(body, mat);
+    else if (look === "wave") this.buildWave(body, mat);
     else this.buildClassic(body, mat, box, look);
-    this.propTop = look === "agent" ? 1.75 : look === "orb" ? 1.3 : look === "astro" ? 1.6 : 1.45;
+    this.propTop = { agent: 1.75, orb: 1.3, astro: 1.6, owl: 1.25, cat: 1.3, blob: 1.2, wave: 1.3 }[look] ?? 1.45;
   }
 
   // the blocky Lala, dressed for each look: "classic" (hoodie and cap), "suit", "astro" (astronaut), "holo" (hologram)
@@ -377,6 +382,195 @@ class Avatar3D {
     }
   }
 
+  // ---- shared pieces for the creature looks
+  rig(body, torsoY = 0.82) {     // invisible joints where a look has no arms or legs, so the animation code still works
+    const torso = new THREE.Group(); torso.position.y = torsoY; body.add(torso); this.torso = torso;
+    this.legs = [0, 1].map(() => { const g = new THREE.Group(); body.add(g); return g; });
+    const arm = () => { const sh2 = new THREE.Group(), el = new THREE.Group(); sh2.add(el); torso.add(sh2); return { sh: sh2, el, hand: el }; };
+    this.armR = arm(); this.armL = arm();
+    this.thumb = new THREE.Group(); this.armL.el.add(this.thumb);
+    return torso;
+  }
+  egg(rx, ry, rz, m, x = 0, y = 0, z = 0) {
+    const b = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 28), m); b.scale.set(rx, ry, rz); b.position.set(x, y, z); return b;
+  }
+  disc(r, m, x, y, z, ry = 0) { const c = new THREE.Mesh(new THREE.CircleGeometry(r, 32), m); c.position.set(x, y, z); c.rotation.y = ry; return c; }
+  // round eyes: white (or a coloured iris), a pupil that looks around, and a shine
+  roundEyes(head, xs, y, z, r, iris, pupilShape = "round") {
+    const flat = (c) => new THREE.MeshBasicMaterial({ color: c });
+    this.eyes = xs.map((x) => {
+      const g2 = new THREE.Group(); g2.position.set(x, y, z); g2.rotation.y = x * 0.6; head.add(g2);
+      g2.add(this.disc(r, flat(0xffffff), 0, 0, 0));
+      const pupil = new THREE.Group(); pupil.position.z = 0.004; g2.add(pupil);
+      if (iris) pupil.add(this.disc(r * 0.72, flat(iris), 0, 0, 0));
+      const pm = new THREE.Mesh(pupilShape === "slit" ? new THREE.PlaneGeometry(r * 0.28, r * 1.1) : new THREE.CircleGeometry(r * (iris ? 0.38 : 0.6), 24), flat(0x14101e));
+      pm.position.z = 0.002; pupil.add(pm);
+      pupil.add(this.disc(r * 0.2, flat(0xffffff), r * 0.25, r * 0.28, 0.004));
+      return { g: g2, pupil };
+    });
+  }
+  // brows sit at y 0.8 in the animation code: a holder moves them to where this face wants them
+  softBrows(head, xs, y, z, w, m) {
+    const holder = new THREE.Group(); holder.position.set(0, y - 0.8, z); head.add(holder);
+    this.brows = xs.map((x) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.045, 0.02), m); b.position.set(x, 0.8, 0); holder.add(b); return b; });
+  }
+  blush(head, xs, y, z, color = 0xff7a8a) {
+    this.cheeks = xs.map((x) => {
+      const c = this.disc(0.07, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.4 }), x, y, z, x * 0.8); head.add(c); return c;
+    });
+  }
+  mouthAt(head, w, y, z) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.6), new THREE.MeshBasicMaterial({ map: this.mouthTex, transparent: true }));
+    m.position.set(0, y, z); head.add(m); return m;
+  }
+  // per-frame extras: the owl's beak, the cat's tail, the wave's sound bars
+  extras(open) {
+    const t = performance.now() / 1000;
+    if (this.jaw) this.jaw.rotation.x = 0.1 + open * 0.55;
+    if (this.tail) this.tail.rotation.z = Math.sin(t * 1.8) * 0.35;
+    if (this.bars) this.bars.forEach((b, i) => {
+      const wave = 0.35 + Math.sin(t * 2 + i * 0.7) * 0.15 + (this.lip || this.talking ? open * (0.8 + Math.sin(i * 2.3 + t * 9) * 0.5) : 0);
+      b.scale.y = Math.max(0.15, wave);
+    });
+  }
+
+  // the owl: round and feathery, big eyes, a beak that opens when he talks, wings that wave
+  buildOwl(body, mat) {
+    const brown = mat(0x8a5a3b, { roughness: 0.9 }), dark = mat(0x5e3b27, { roughness: 0.9 }), cream = mat(0xf1dfc0, { roughness: 0.9 });
+    const orange = mat(0xf4a12b, { roughness: 0.6 });
+    this.legs = [-0.25, 0.25].map((x) => {
+      const hip = new THREE.Group(); hip.position.set(x, 0.3, 0.05); body.add(hip);
+      [-0.08, 0, 0.08].forEach((dx) => hip.add(this.egg(0.05, 0.05, 0.14, orange, dx, -0.26, 0.1)));
+      hip.add(this.egg(0.07, 0.12, 0.07, orange, 0, -0.14, 0));
+      return hip;
+    });
+    const torso = new THREE.Group(); torso.position.y = 0.3; body.add(torso); this.torso = torso;
+    torso.add(this.egg(0.82, 0.86, 0.72, brown, 0, 0.62, 0));
+    torso.add(this.egg(0.55, 0.62, 0.3, cream, 0, 0.55, 0.5));                          // belly
+    [[-0.2, 0.75], [0.2, 0.75], [0, 0.55], [-0.2, 0.38], [0.2, 0.38]].forEach(([x, y]) =>   // belly feathers
+      torso.add(this.egg(0.09, 0.05, 0.03, mat(0xd8bf98), x, y, 0.77)));
+    const wing = (x) => {
+      const sh2 = new THREE.Group(); sh2.position.set(x, 0.95, 0); torso.add(sh2);
+      sh2.add(this.egg(0.16, 0.45, 0.36, dark, 0, -0.32, 0));
+      const el = new THREE.Group(); el.position.y = -0.6; sh2.add(el);
+      const tip = this.egg(0.12, 0.22, 0.26, dark, 0, -0.1, -0.02); el.add(tip);
+      return { sh: sh2, el, hand: tip };
+    };
+    this.armR = wing(-0.8); this.armL = wing(0.8);
+    this.thumb = new THREE.Group(); this.armL.el.add(this.thumb);
+    const neck = new THREE.Group(); neck.position.y = 1.3; torso.add(neck); this.neck = neck;
+    const head = new THREE.Group(); neck.add(head); this.head = head;
+    head.add(this.egg(0.78, 0.62, 0.66, brown, 0, 0.42, 0));
+    [-1, 1].forEach((sd) => {                                                            // ear tufts
+      const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.36, 16), dark); tuft.position.set(sd * 0.48, 0.98, 0); tuft.rotation.z = sd * -0.35; head.add(tuft);
+    });
+    [-0.27, 0.27].forEach((x) => head.add(this.egg(0.3, 0.3, 0.06, cream, x, 0.48, 0.55)));  // face discs
+    this.roundEyes(head, [-0.27, 0.27], 0.5, 0.63, 0.18, 0xffc233);
+    this.softBrows(head, [-0.27, 0.27], 0.74, 0.64, 0.24, dark);
+    this.blush(head, [-0.5, 0.5], 0.3, 0.5);
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.2, 16), orange); beak.rotation.x = Math.PI; beak.position.set(0, 0.32, 0.66); head.add(beak);
+    this.jaw = new THREE.Group(); this.jaw.position.set(0, 0.3, 0.64); head.add(this.jaw);
+    const low = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.12, 16), mat(0xd9861a)); low.rotation.x = Math.PI; low.position.set(0, -0.05, 0.02); this.jaw.add(low);
+  }
+
+  // the cat: a chibi ginger cat with big green eyes, a swishing tail and little paws
+  buildCat(body, mat) {
+    const fur = mat(0xf0a050, { roughness: 0.85 }), white = mat(0xfff6ea, { roughness: 0.85 }), pink = mat(0xff9fb4, { roughness: 0.6 });
+    const stripe = mat(0xd9822f, { roughness: 0.85 });
+    this.legs = [-0.25, 0.25].map((x) => {
+      const hip = new THREE.Group(); hip.position.set(x, 0.42, 0); body.add(hip);
+      hip.add(this.egg(0.15, 0.24, 0.15, fur, 0, -0.18, 0));
+      hip.add(this.egg(0.15, 0.09, 0.2, white, 0, -0.38, 0.06));
+      return hip;
+    });
+    const torso = new THREE.Group(); torso.position.y = 0.4; body.add(torso); this.torso = torso;
+    torso.add(this.egg(0.55, 0.62, 0.48, fur, 0, 0.5, 0));
+    torso.add(this.egg(0.36, 0.45, 0.2, white, 0, 0.45, 0.32));
+    this.tail = new THREE.Group(); this.tail.position.set(0, 0.2, -0.4); torso.add(this.tail);
+    const tailM = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.08, 12, 40, Math.PI * 1.1), fur); tailM.rotation.set(0, Math.PI / 2, 0.2); tailM.position.y = 0.4; this.tail.add(tailM);
+    const paw = (x) => {
+      const sh2 = new THREE.Group(); sh2.position.set(x, 0.85, 0.05); torso.add(sh2);
+      sh2.add(this.egg(0.12, 0.26, 0.13, fur, 0, -0.2, 0));
+      const el = new THREE.Group(); el.position.y = -0.4; sh2.add(el);
+      const hand = this.egg(0.13, 0.11, 0.14, white, 0, -0.04, 0.02); el.add(hand);
+      return { sh: sh2, el, hand };
+    };
+    this.armR = paw(-0.5); this.armL = paw(0.5);
+    this.thumb = new THREE.Group(); this.armL.el.add(this.thumb);
+    const neck = new THREE.Group(); neck.position.y = 1.05; torso.add(neck); this.neck = neck;
+    const head = new THREE.Group(); neck.add(head); this.head = head;
+    head.add(this.egg(0.68, 0.56, 0.58, fur, 0, 0.5, 0));
+    [-1, 1].forEach((sd) => {                                                            // ears
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.34, 4), fur); ear.position.set(sd * 0.42, 1.0, 0); ear.rotation.set(0, Math.PI / 4, sd * -0.3); head.add(ear);
+      const inner = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.22, 4), pink); inner.position.set(sd * 0.41, 0.97, 0.07); inner.rotation.set(0, Math.PI / 4, sd * -0.3); head.add(inner);
+    });
+    [-0.12, 0, 0.12].forEach((x) => head.add(this.egg(0.04, 0.12, 0.02, stripe, x, 0.95, 0.38)));  // forehead stripes
+    head.add(this.egg(0.24, 0.15, 0.1, white, 0, 0.3, 0.5));                              // muzzle
+    head.add(this.egg(0.05, 0.035, 0.03, pink, 0, 0.38, 0.6));                             // nose
+    const wm = new THREE.LineBasicMaterial({ color: 0x5a4030 });
+    [-1, 1].forEach((sd) => [0.34, 0.29].forEach((y, i) => {                             // whiskers
+      const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(sd * 0.2, y, 0.55), new THREE.Vector3(sd * 0.62, y + (i ? -0.06 : 0.04), 0.45)]);
+      head.add(new THREE.Line(g, wm));
+    }));
+    this.roundEyes(head, [-0.24, 0.24], 0.56, 0.555, 0.15, 0x6fcf5a, "slit");
+    this.softBrows(head, [-0.24, 0.24], 0.76, 0.5, 0.18, stripe);
+    this.blush(head, [-0.42, 0.42], 0.38, 0.47);
+    this.mouthAt(head, 0.26, 0.24, 0.6);
+  }
+
+  // the blob: a friendly floating mint slime with a big face and two little nub hands
+  buildBlob(body, mat) {
+    const goo = new THREE.MeshStandardMaterial({ color: 0x5fe3c0, roughness: 0.18, metalness: 0.05 });
+    this.floaty = true;
+    const torso = this.rig(body, 0.2);
+    torso.add(this.egg(0.95, 0.88, 0.8, goo, 0, 0.8, 0));
+    torso.add(this.egg(0.25, 0.18, 0.2, goo, 0.1, 1.68, 0));                               // little top curl
+    torso.add(this.egg(0.2, 0.1, 0.04, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 }), -0.45, 1.3, 0.58));  // shine
+    const nub = (x) => {
+      const sh2 = new THREE.Group(); sh2.position.set(x, 0.75, 0); torso.add(sh2);
+      const el = new THREE.Group(); el.position.y = -0.05; sh2.add(el);
+      const hand = this.egg(0.18, 0.15, 0.15, goo, 0, -0.05, 0); el.add(hand);
+      return { sh: sh2, el, hand };
+    };
+    this.armR = nub(-0.95); this.armL = nub(0.95);
+    this.thumb = new THREE.Group(); this.armL.el.add(this.thumb);
+    const neck = new THREE.Group(); neck.position.y = 0.45; torso.add(neck); this.neck = neck;
+    const head = new THREE.Group(); neck.add(head); this.head = head;
+    this.roundEyes(head, [-0.27, 0.27], 0.62, 0.8, 0.16, null);
+    this.softBrows(head, [-0.27, 0.27], 0.85, 0.77, 0.2, mat(0x1d6b5a));
+    this.blush(head, [-0.5, 0.5], 0.42, 0.72);
+    this.mouthAt(head, 0.36, 0.36, 0.83);
+    this.root.position.y = 0.5;
+  }
+
+  // the voice wave: an abstract glowing ring of sound bars around a soft core with two eyes; the bars move when he talks
+  buildWave(body, mat) {
+    const glow = (c, i = 1.8) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: i, roughness: 0.3 });
+    this.floaty = true;
+    const torso = this.rig(body, 0.82);
+    const neck = new THREE.Group(); neck.position.y = 0.6; torso.add(neck); this.neck = neck;
+    const head = new THREE.Group(); neck.add(head); this.head = head;
+    head.add(this.disc(0.5, new THREE.MeshBasicMaterial({ color: 0x1a1442 }), 0, 0.5, 0));
+    head.add(this.disc(0.46, new THREE.MeshBasicMaterial({ color: 0x2b1f6e }), 0, 0.5, 0.001));
+    this.bars = [];
+    const N = 36;
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2;
+      const holder = new THREE.Group(); holder.position.set(0, 0.5, 0); holder.rotation.z = a; head.add(holder);
+      const color = new THREE.Color().setHSL(0.52 + 0.3 * (0.5 + 0.5 * Math.sin(a)), 0.9, 0.62);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.5, 0.02), glow(color.getHex(), 1.4));
+      bar.geometry.translate(0, 0.25, 0); bar.position.y = 0.58; holder.add(bar); this.bars.push(bar);
+    }
+    this.roundEyes(head, [-0.15, 0.15], 0.56, 0.01, 0.09, null);
+    this.eyes.forEach((e) => { e.g.rotation.y = 0; });
+    this.softBrows(head, [-0.15, 0.15], 0.7, 0.01, 0.1, glow(0xffffff, 1));
+    this.blush(head, [-0.28, 0.28], 0.42, 0.01, 0xff7ad9);
+    this.mouthAt(head, 0.2, 0.38, 0.012);
+    body.scale.setScalar(1.55);
+    this.root.position.y = -0.75;
+    this.shadow.visible = false;
+  }
+
   // the AI orb: a glowing sphere of light with a face, two turning rings, floating gently (no body)
   buildOrb(body, mat, box) {
     const glow = (c, i = 1.8) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: i, roughness: 0.3 });
@@ -484,7 +678,7 @@ class Avatar3D {
     this.mouthKey = key;
     const g = this.mouthCanvas.getContext("2d"), W = 160, H = 96;
     g.clearRect(0, 0, W, H);
-    const bot = ["agent", "orb", "holo"].includes(this.look);
+    const bot = ["agent", "orb", "holo", "wave"].includes(this.look);
     g.lineCap = "round"; g.lineJoin = "round"; g.strokeStyle = bot ? "#5ff4ff" : "#3a1d1d"; g.lineWidth = 9;
     const inside = bot ? "#0f3d52" : "#5a1820", teeth = bot ? "#bffaff" : "#ffffff", tongue = bot ? "#ff7ad9" : "#ff7a8a";
     const openShape = (w, h, curve) => {   // an open mouth: width, height, corners up (+) or down (-)
@@ -626,7 +820,7 @@ class Avatar3D {
       if (!busy) { pose.rEl += Math.sin(t * 4.2) * 0.25 - 0.3; pose.rShX -= 0.2; }
     }
     if (this.model) this.model.apply(pose, open);
-    else { this.apply(pose, breathe); this.drawMouth(pose.mouth, open); }
+    else { this.apply(pose, breathe); this.drawMouth(pose.mouth, open); this.extras(open); }
     this.updateProps(props, t);
     this.renderer.render(this.scene, this.camera);
   }
@@ -654,7 +848,7 @@ class Avatar3D {
     const now = performance.now();
     if (this.orbit) this.orbit.rotation.z = now / 2400;
     if (this.orbit2) this.orbit2.rotation.z = -now / 3100;
-    if (this.floaty) { this.body.position.y = p.bodyY + Math.sin(now / 700) * 0.08; this.shadow.position.y = 0.005 - 0.9; }
+    if (this.floaty) { this.body.position.y = p.bodyY + Math.sin(now / 700) * 0.08; this.shadow.position.y = 0.005 - this.root.position.y; }
     else this.shadow.position.y = 0.005;
     if (this.holo) { const f = Math.random() < 0.04 ? 0.5 : 1; this.holo.holo.opacity = 0.26 * f + Math.sin(now / 160) * 0.03; this.holo.edge.opacity = 0.8 * f; }
     if (this.core) this.core.scale.setScalar(0.06 * (1 + breathe * 25));

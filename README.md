@@ -157,10 +157,10 @@ Open the folder in File Explorer with `explorer data`.
 
 ## 🧢 Lala in 3D (left panel)
 
-**Pick a look:** the small **🎭** button on the avatar cycles through Lala's looks: hoodie and cap (the
-original), leather jacket, smart suit, astronaut, hologram, AI orb and AI head. Your browser remembers the choice. All of them
-have the same moods, blinking, gaze and lip-sync; the orb and the AI head have no arms, so their gestures show as
-head movements.
+**Pick a look:** the small **🎭** button on the avatar cycles through Lala's looks: owl (the default), cat,
+blob, voice wave, AI orb, and some people looks (hoodie and cap, leather jacket, smart suit, astronaut, hologram,
+AI head). Your browser remembers the choice. All of them have the same moods, blinking, gaze and talking; the
+owl's beak opens when he talks, the cat's tail swishes, and the voice wave's bars move with his voice.
 
 Lala himself lives in the left panel as a fully animated 3D character: his eyes blink and follow your mouse
 pointer, his eyebrows and cheeks move, and his mouth changes shape and moves when he talks.
