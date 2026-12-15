@@ -157,9 +157,11 @@ Open the folder in File Explorer with `explorer data`.
 
 ## 🧢 Lala in 3D (left panel)
 
-**Robot or hoodie:** Lala is a friendly robot by default (glowing face screen, antenna, chest light). The small
-**🧢** button on the avatar switches back to the blocky Lala in his blue hoodie and cap, and **🤖** switches to
-the robot again; your browser remembers the choice. Both have the same moods, gestures and lip-sync.
+**AI agent or hoodie:** by default Lala is a sleek AI agent: a smooth head and shoulders with glowing eyes,
+light lines and a slowly turning orbit ring. He blinks, looks at your pointer, tilts his head, shows moods and
+moves his glowing mouth when he talks. The small **🧢** button on the avatar switches to the blocky Lala in his
+blue hoodie and cap (with arms and legs for waving and dancing), and **✨** switches back; your browser
+remembers the choice.
 
 Lala himself lives in the left panel as a fully animated 3D character: his eyes blink and follow your mouse
 pointer, his eyebrows and cheeks move, and his mouth changes shape and moves when he talks.

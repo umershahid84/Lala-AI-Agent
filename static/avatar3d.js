@@ -1,5 +1,5 @@
-// Lala's 3D avatar for the left panel: a friendly robot (default) or the blocky Lala in his blue hoodie and orange
-// cap (🧢 / 🤖 button on the avatar switches), fully posable, with an expressive face (eyes, brows, cheeks and a live-drawn mouth), moods, gestures,
+// Lala's 3D avatar for the left panel: a sleek AI agent head (default) or the blocky Lala in his blue hoodie and
+// orange cap (🧢 / ✨ button on the avatar switches), fully posable, with an expressive face (eyes, brows, cheeks and a live-drawn mouth), moods, gestures,
 // talking/listening/working states, idle life (breathing, blinking, looking at your pointer) and little
 // floating props (thought bubble, ?, !, Zzz, tears, sparkles, hearts, notes). All original, built from boxes.
 import * as THREE from "three";
@@ -154,15 +154,15 @@ class Avatar3D {
   addLookButton() {
     const b = document.createElement("button");
     b.type = "button"; b.className = "look-btn ghost";
-    b.onclick = (e) => { e.stopPropagation(); this.setLook(this.look === "classic" ? "bot" : "classic"); };
+    b.onclick = (e) => { e.stopPropagation(); this.setLook(this.look === "classic" ? "agent" : "classic"); };
     this.lookBtn = b; this.updateLookBtn();
     this.host.append(b);
   }
   updateLookBtn() {
     const b = this.lookBtn;
     if (this.model) { b.remove(); return; }
-    b.textContent = this.look === "classic" ? "🤖" : "🧢";
-    b.title = this.look === "classic" ? "Make Lala a robot" : "Back to Lala in his hoodie and cap";
+    b.textContent = this.look === "classic" ? "✨" : "🧢";
+    b.title = this.look === "classic" ? "Make Lala a sleek AI agent" : "Back to Lala in his hoodie and cap";
   }
 
   resize() {
@@ -222,8 +222,8 @@ class Avatar3D {
     };
   }
 
-  // which look: "bot" (the robot, default) or "classic" (hoodie and cap); remembered in this browser
-  get look() { try { return localStorage.getItem("lala-look") || "bot"; } catch { return "bot"; } }
+  // which look: "agent" (the sleek AI head, default) or "classic" (hoodie and cap); remembered in this browser
+  get look() { try { return localStorage.getItem("lala-look") === "classic" ? "classic" : "agent"; } catch { return "agent"; } }
   setLook(look) {
     try { localStorage.setItem("lala-look", look); } catch {}
     if (!this.model) { this.buildBody(); this.mouthKey = ""; }
@@ -235,8 +235,9 @@ class Avatar3D {
     const body = new THREE.Group(); this.root.add(body); this.body = body;
     const mat = (c, e = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, ...e });
     const box = (w, h, d, m, x = 0, y = 0, z = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); return b; };
-    if (this.look === "classic") this.buildClassic(body, mat, box); else this.buildBot(body, mat, box);
-    this.propTop = this.look === "classic" ? 1.45 : 1.6;
+    this.root.position.y = 0; this.shadow.visible = true; this.orbit = null; this.core = null;
+    if (this.look === "classic") this.buildClassic(body, mat, box); else this.buildAgent(body, mat, box);
+    this.propTop = this.look === "classic" ? 1.45 : 1.75;
   }
 
   buildClassic(body, mat, box) {
@@ -307,76 +308,59 @@ class Avatar3D {
 
   }
 
-  // the robot: same joints, face and animation as the classic Lala, in brushed metal with a glowing visor face
-  buildBot(body, mat, box) {
-    const metal = mat(0xe8edf5, { roughness: 0.3, metalness: 0.15 }), dark = mat(0x3a4252, { roughness: 0.4, metalness: 0.3 });
-    const accent = mat(0x2f9bff, { roughness: 0.4, metalness: 0.3 }), joint = mat(0x6b7588, { roughness: 0.3, metalness: 0.35 });
-    const glow = (c, i = 1.6) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: i, roughness: 0.3 });
-    const cyan = glow(0x5ff4ff), orange = glow(0xff8c1a, 1.2), visor = mat(0x0b1220, { roughness: 0.12, metalness: 0.4 });
-    const ball = (r, m, x = 0, y = 0, z = 0) => { const b = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), m); b.position.set(x, y, z); return b; };
-    const cyl = (r, h, m, x = 0, y = 0, z = 0, rx = 0, rz = 0) => {
-      const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 20), m); c.position.set(x, y, z); c.rotation.set(rx, 0, rz); return c; };
-    // legs
-    this.legs = [-0.27, 0.27].map((x) => {
-      const hip = new THREE.Group(); hip.position.set(x, 0.86, 0); body.add(hip);
-      hip.add(ball(0.16, joint));
-      hip.add(box(0.3, 0.34, 0.32, metal, 0, -0.2, 0));
-      hip.add(ball(0.13, joint, 0, -0.42, 0));
-      hip.add(box(0.28, 0.3, 0.3, metal, 0, -0.58, 0));
-      hip.add(box(0.4, 0.16, 0.54, dark, 0, -0.78, 0.07));
-      hip.add(box(0.06, 0.06, 0.02, cyan, 0, -0.76, 0.35));                          // toe light
-      return hip;
-    });
-    // torso
+  // the AI agent: a sleek head and shoulders (no arms or legs) with glowing eyes, light lines and an orbit ring.
+  // It has the same face parts as the classic Lala, so moods, blinking, looking around and lip-sync all work.
+  buildAgent(body, mat, box) {
+    const shell = mat(0x2a3348, { roughness: 0.4, metalness: 0.25 }), pearl = mat(0xe9eef7, { roughness: 0.25, metalness: 0.1 });
+    const glow = (c, i = 1.8) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: i, roughness: 0.3 });
+    const cyan = glow(0x5ff4ff), soft = new THREE.MeshBasicMaterial({ color: 0x5ff4ff, transparent: true, opacity: 0.55 });
+    const blob = (rx, ry, rz, m, x = 0, y = 0, z = 0) => {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), m); b.scale.set(rx, ry, rz); b.position.set(x, y, z); return b; };
+    const ring = (r, t, m) => new THREE.Mesh(new THREE.TorusGeometry(r, t, 12, 96), m);
+    body.scale.setScalar(1.3);
+    this.root.position.y = -0.75;
+    this.shadow.visible = false;
+    // invisible joints, so the shared animation code has arms and legs to move
     const torso = new THREE.Group(); torso.position.y = 0.82; body.add(torso); this.torso = torso;
-    torso.add(box(0.7, 0.14, 0.5, joint, 0, 0.04, 0));                                 // waist
-    torso.add(box(1.1, 0.86, 0.66, metal, 0, 0.56, 0));                                // chest
-    torso.add(box(1.12, 0.1, 0.68, accent, 0, 0.18, 0), box(1.12, 0.1, 0.68, accent, 0, 0.94, 0));
-    torso.add(box(0.5, 0.36, 0.03, visor, 0, 0.56, 0.34));                             // chest panel
-    this.core = ball(0.09, cyan, 0, 0.6, 0.36); torso.add(this.core);                  // glowing core
-    [-0.14, 0, 0.14].forEach((x) => torso.add(box(0.07, 0.03, 0.02, orange, x, 0.44, 0.36)));
-    torso.add(box(0.5, 0.42, 0.24, dark, 0, 0.6, -0.42));                              // backpack
-    // arms
-    const arm = (x) => {
-      const sh2 = new THREE.Group(); sh2.position.set(x, 0.9, 0); torso.add(sh2);
-      sh2.add(ball(0.19, accent));
-      sh2.add(box(0.24, 0.42, 0.26, metal, 0, -0.26, 0));
-      const el = new THREE.Group(); el.position.y = -0.5; sh2.add(el);
-      el.add(ball(0.13, joint));
-      el.add(box(0.25, 0.36, 0.27, metal, 0, -0.2, 0));
-      el.add(box(0.27, 0.06, 0.29, accent, 0, -0.38, 0));
-      const hand = box(0.24, 0.2, 0.25, dark, 0, -0.52, 0); el.add(hand);
-      return { sh: sh2, el, hand };
-    };
-    this.armR = arm(-0.72);
-    this.armL = arm(0.72);
-    this.thumb = box(0.07, 0.16, 0.08, dark, 0.13, -0.47, 0.06); this.armL.el.add(this.thumb); this.thumb.visible = false;
-    // head
-    const neck = new THREE.Group(); neck.position.y = 1.08; torso.add(neck); this.neck = neck;
-    neck.add(cyl(0.13, 0.16, joint, 0, 0.05, 0));
-    const head = new THREE.Group(); head.position.y = 0.12; neck.add(head); this.head = head;
-    head.add(box(1.06, 0.96, 0.9, metal, 0, 0.48, 0));
-    head.add(box(1.08, 0.08, 0.92, accent, 0, 0.98, 0));                               // top trim
-    head.add(box(0.9, 0.78, 0.004, visor, 0, 0.48, 0.452));                              // face screen
-    [-1, 1].forEach((sd) => {                                                            // ear pods
-      head.add(cyl(0.17, 0.1, dark, sd * 0.58, 0.5, 0, 0, Math.PI / 2));
-      head.add(cyl(0.1, 0.11, cyan, sd * 0.585, 0.5, 0, 0, Math.PI / 2));
+    this.legs = [0, 1].map(() => { const g = new THREE.Group(); body.add(g); return g; });
+    const arm = () => { const sh2 = new THREE.Group(), el = new THREE.Group(); sh2.add(el); torso.add(sh2); return { sh: sh2, el, hand: el }; };
+    this.armR = arm(); this.armL = arm();
+    this.thumb = new THREE.Group(); this.armL.el.add(this.thumb);
+    // shoulders and chest
+    torso.add(blob(1.0, 0.8, 0.5, shell, 0, 0.0, 0));
+    torso.add(blob(0.42, 0.22, 0.26, pearl, 0, 0.62, 0.16));                            // collar plate
+    const collar = ring(0.27, 0.025, cyan); collar.rotation.x = Math.PI / 2; collar.position.y = 0.84; torso.add(collar);
+    [-1, 1].forEach((sd) => {                                                            // light lines across the chest
+      const line = box(0.42, 0.02, 0.02, cyan, sd * 0.5, 0.48, 0.38); line.rotation.z = sd * -0.35; line.rotation.y = sd * 0.5; torso.add(line);
     });
-    head.add(cyl(0.025, 0.36, joint, 0.22, 1.18, 0), ball(0.075, orange, 0.22, 1.38, 0));  // antenna
-    // face: glowing eyes (with a bright highlight as the "pupil"), LED brows, blush lights, screen mouth
-    this.eyes = [-0.22, 0.22].map((x) => {
-      const g2 = new THREE.Group(); g2.position.set(x, 0.56, 0.455); head.add(g2);
-      g2.add(box(0.2, 0.25, 0.02, cyan));
-      const pupil = box(0.1, 0.13, 0.02, glow(0xffffff, 2.2), 0, -0.02, 0.012); g2.add(pupil);
+    this.core = blob(0.06, 0.06, 0.06, cyan, 0, 0.42, 0.47); torso.add(this.core);
+    // neck and head
+    const neck = new THREE.Group(); neck.position.y = 1.08; torso.add(neck); this.neck = neck;
+    const neckM = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.22, 0.34, 32), shell); neckM.position.y = 0.02; neck.add(neckM);
+    const head = new THREE.Group(); head.position.y = 0.12; neck.add(head); this.head = head;
+    head.add(blob(0.55, 0.7, 0.55, pearl, 0, 0.55, 0));                                  // smooth head
+    head.add(blob(0.44, 0.13, 0.05, shell, 0, 0.56, 0.49));                              // dark visor strip behind the eyes
+    head.add(box(0.02, 0.18, 0.02, cyan, 0, 0.98, 0.4));                                  // forehead light
+    [-1, 1].forEach((sd) => {                                                             // temple lights
+      const t = box(0.02, 0.28, 0.02, cyan, sd * 0.52, 0.5, 0.18); t.rotation.z = sd * 0.08; head.add(t);
+      const d = blob(0.05, 0.05, 0.02, cyan, sd * 0.548, 0.5, 0.02); d.rotation.y = sd * Math.PI / 2; head.add(d);
+    });
+    // face: glowing eyes with a bright highlight, light brows, soft cheek lights, glowing mouth
+    this.eyes = [-0.21, 0.21].map((x) => {
+      const g2 = new THREE.Group(); g2.position.set(x, 0.56, 0.545); g2.rotation.y = x * 1.2; head.add(g2);
+      g2.add(box(0.17, 0.1, 0.02, cyan));
+      const pupil = box(0.08, 0.06, 0.02, glow(0xffffff, 2.4), 0, -0.02, 0.012); g2.add(pupil);
       return { g: g2, pupil };
     });
-    this.brows = [-0.22, 0.22].map((x) => { const b = box(0.24, 0.045, 0.03, cyan, x, 0.8, 0.46); head.add(b); return b; });
-    this.cheeks = [-0.32, 0.32].map((x) => {
-      const c = new THREE.Mesh(new THREE.CircleGeometry(0.07, 18), new THREE.MeshBasicMaterial({ color: 0xff7ad9, transparent: true, opacity: 0.4 }));
-      c.position.set(x, 0.32, 0.457); head.add(c); return c;
+    this.brows = [-0.21, 0.21].map((x) => { const b = box(0.2, 0.025, 0.02, cyan, x, 0.8, 0.49); b.rotation.y = x * 1.4; head.add(b); return b; });
+    this.cheeks = [-0.3, 0.3].map((x) => {
+      const c = new THREE.Mesh(new THREE.CircleGeometry(0.06, 18), new THREE.MeshBasicMaterial({ color: 0x7af0ff, transparent: true, opacity: 0.4 }));
+      c.position.set(x, 0.33, 0.47); c.rotation.y = x * 1.8; head.add(c); return c;
     });
-    const mouth = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.37), new THREE.MeshBasicMaterial({ map: this.mouthTex, transparent: true }));
-    mouth.position.set(0, 0.2, 0.458); head.add(mouth);
+    const mouth = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.25), new THREE.MeshBasicMaterial({ map: this.mouthTex, transparent: true }));
+    mouth.position.set(0, 0.2, 0.505); head.add(mouth);
+    // a thin orbit ring that slowly turns around him
+    this.orbit = ring(0.85, 0.007, soft); this.orbit.position.y = 0.6; this.orbit.rotation.set(1.25, 0, 0.3); head.add(this.orbit);
   }
 
   // ---------------------------------------------------------------- mouth drawing
@@ -553,6 +537,8 @@ class Avatar3D {
     this.brows[0].rotation.z = p.browRz; this.brows[0].position.y = 0.8 + p.browRy;
     this.brows[1].rotation.z = p.browLz; this.brows[1].position.y = 0.8 + p.browLy;
     this.cheeks.forEach((c) => { c.material.opacity = Math.max(0, Math.min(0.9, p.cheeks)) * 0.75; });
+    if (this.orbit) this.orbit.rotation.z = performance.now() / 2400;
+    if (this.core) this.core.scale.setScalar(0.06 * (1 + breathe * 25));
   }
 
   updateProps(on, t) {
