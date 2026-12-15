@@ -11,7 +11,7 @@ const C = { hoodie: 0x2f9bff, hoodieDark: 0x2378cc, pants: 0x1f2a44, cap: 0xff8c
   brow: 0x2b1d14, cheek: 0xff7a8a };
 
 // the looks Lala can have (🎭 button on the avatar cycles through them)
-const LOOKS = { owl: "owl", cat: "cat", blob: "blob", wave: "voice wave", orb: "AI orb", cube: "cube buddy", tv: "retro TV",
+const LOOKS = { original: "the original Lala", owl: "owl", cat: "cat", blob: "blob", wave: "voice wave", orb: "AI orb", cube: "cube buddy", tv: "retro TV",
   cardboard: "cardboard box", gift: "gift box", classic: "hoodie and cap", jacket: "leather jacket",
   suit: "smart suit", astro: "astronaut", holo: "hologram", agent: "AI head" };
 const DEFAULT_LOOK = "owl";
@@ -246,7 +246,7 @@ class Avatar3D {
     const body = new THREE.Group(); this.root.add(body); this.body = body;
     const mat = (c, e = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, ...e });
     const box = (w, h, d, m, x = 0, y = 0, z = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); return b; };
-    this.root.position.y = 0; body.scale.setScalar(1); this.shadow.visible = true; this.orbit = null; this.orbit2 = null; this.core = null;
+    this.root.position.y = 0; body.scale.setScalar(1); this.shadow.visible = true; this.orbit = null; this.orbit2 = null; this.core = null; this.coreBase = null;
     this.holo = null; this.floaty = false; this.jaw = null; this.tail = null; this.bars = null;
     const look = this.look;
     if (look === "agent") this.buildAgent(body, mat, box);
@@ -259,8 +259,9 @@ class Avatar3D {
     else if (look === "tv") this.buildTV(body, mat);
     else if (look === "cardboard") this.buildCardboard(body, mat);
     else if (look === "gift") this.buildGift(body, mat);
+    else if (look === "original") this.buildOriginal(body, mat);
     else this.buildClassic(body, mat, box, look);
-    this.propTop = { agent: 1.75, orb: 1.3, astro: 1.6, owl: 1.25, cat: 1.3, blob: 1.2, wave: 1.3, cube: 1.75, tv: 2.0, cardboard: 1.9, gift: 1.95 }[look] ?? 1.45;
+    this.propTop = { agent: 1.75, orb: 1.3, astro: 1.6, owl: 1.25, cat: 1.3, blob: 1.2, wave: 1.3, cube: 1.75, tv: 2.0, cardboard: 1.9, gift: 1.95, original: 1.55 }[look] ?? 1.45;
   }
 
   // the blocky Lala, dressed for each look: "classic" (hoodie and cap), "suit", "astro" (astronaut), "holo" (hologram)
@@ -577,6 +578,51 @@ class Avatar3D {
     this.shadow.visible = false;
   }
 
+  // the original Lala from the first day of the project (the flat face in the corner, now in 3D): a rounded purple
+  // head with a light outline, an antenna with a glowing pink tip, and a dark screen showing his glowing face
+  buildOriginal(body, mat) {
+    const glow = (c, i = 1.4) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: i, roughness: 0.3 });
+    const faceC = 0x4fc3f7, pink = 0xff7ad9;
+    this.floaty = true;
+    const torso = this.rig(body, 0.5);
+    const neck = new THREE.Group(); torso.add(neck); this.neck = neck;
+    const head = new THREE.Group(); neck.add(head); this.head = head;
+    const flatRound = (w, h, r, m, x, y, z) => {                                          // a flat rounded rectangle
+      const sh = new THREE.Shape(), x0 = -w / 2, y0 = -h / 2;
+      sh.moveTo(x0 + r, y0); sh.lineTo(x0 + w - r, y0); sh.quadraticCurveTo(x0 + w, y0, x0 + w, y0 + r);
+      sh.lineTo(x0 + w, y0 + h - r); sh.quadraticCurveTo(x0 + w, y0 + h, x0 + w - r, y0 + h);
+      sh.lineTo(x0 + r, y0 + h); sh.quadraticCurveTo(x0, y0 + h, x0, y0 + h - r);
+      sh.lineTo(x0, y0 + r); sh.quadraticCurveTo(x0, y0, x0 + r, y0);
+      const mesh = new THREE.Mesh(new THREE.ShapeGeometry(sh, 24), m); mesh.position.set(x, y, z); return mesh;
+    };
+    head.add(this.rbox(1.74, 1.5, 0.9, mat(0x2d2660, { roughness: 0.45, emissive: 0x2d2660, emissiveIntensity: 0.6 }), 0, 0.8, 0, 0.42));  // head
+    head.add(flatRound(1.9, 1.66, 0.5, new THREE.MeshBasicMaterial({ color: faceC, toneMapped: false }), 0, 0.8, -0.2));    // light outline (behind)
+    head.add(flatRound(1.32, 0.96, 0.3, new THREE.MeshBasicMaterial({ color: 0x0d0b1d }), 0, 0.72, 0.452)); // screen
+    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.32, 12), glow(faceC, 0.9)); stalk.position.y = 1.7; head.add(stalk);
+    this.core = this.egg(0.12, 0.12, 0.12, glow(0xffac97, 0.8), 0, 1.9, 0); head.add(this.core);
+    // eyes: glowing ovals that look around (the oval itself is the "pupil" that moves)
+    this.eyes = [-0.27, 0.27].map((x) => {
+      const g2 = new THREE.Group(); g2.position.set(x, 0.8, 0.46); head.add(g2);
+      const pupil = new THREE.Group(); g2.add(pupil);
+      const eye = this.disc(0.13, new THREE.MeshBasicMaterial({ color: faceC, toneMapped: false }), 0, 0, 0); eye.scale.y = 1.18; pupil.add(eye);
+      return { g: g2, pupil };
+    });
+    const browM = glow(faceC, 1.1);
+    this.softBrows(head, [-0.27, 0.27], 1.04, 0.47, 0.26, browM);
+    this.blush(head, [-0.46, 0.46], 0.5, 0.46, pink);
+    this.cheeks.forEach((c) => { c.rotation.y = 0; });
+    this.mouthAt(head, 0.62, 0.5, 0.462);
+    this.brows.forEach((b) => { b.visible = false; });   // day-one Lala had no brows
+    // his cap, tilted on the top right corner like on day one
+    const c = document.createElement("canvas"); c.width = c.height = 128;
+    const g = c.getContext("2d"); g.font = "104px 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif";
+    g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("🧢", 64, 70);
+    const cap = new THREE.Sprite(new THREE.SpriteMaterial({ map: (() => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })(), transparent: true, rotation: -0.25, toneMapped: false }));
+    cap.scale.set(0.8, 0.8, 1); cap.position.set(0.72, 1.72, 0.3); head.add(cap);
+    body.scale.setScalar(1.25);
+    this.root.position.y = 0.0;
+  }
+
   // ---- box looks: a rounded cube buddy, a retro TV, a cardboard box and a gift box
   rbox(w, h, d, m, x = 0, y = 0, z = 0, r = 0.08) {
     const b = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 4, Math.min(r, w / 2, h / 2, d / 2)), m); b.position.set(x, y, z); return b;
@@ -782,8 +828,8 @@ class Avatar3D {
     this.mouthKey = key;
     const g = this.mouthCanvas.getContext("2d"), W = 160, H = 96;
     g.clearRect(0, 0, W, H);
-    const bot = ["agent", "orb", "holo", "wave"].includes(this.look);
-    g.lineCap = "round"; g.lineJoin = "round"; g.strokeStyle = bot ? "#5ff4ff" : "#3a1d1d"; g.lineWidth = 9;
+    const bot = ["agent", "orb", "holo", "wave", "original"].includes(this.look);
+    g.lineCap = "round"; g.lineJoin = "round"; g.strokeStyle = this.look === "original" ? "#4fc3f7" : bot ? "#5ff4ff" : "#3a1d1d"; g.lineWidth = 9;
     const inside = bot ? "#0f3d52" : "#5a1820", teeth = bot ? "#bffaff" : "#ffffff", tongue = bot ? "#ff7ad9" : "#ff7a8a";
     const openShape = (w, h, curve) => {   // an open mouth: width, height, corners up (+) or down (-)
       g.fillStyle = inside; g.beginPath();
@@ -955,7 +1001,7 @@ class Avatar3D {
     if (this.floaty) { this.body.position.y = p.bodyY + Math.sin(now / 700) * 0.08; this.shadow.position.y = 0.005 - this.root.position.y; }
     else this.shadow.position.y = 0.005;
     if (this.holo) { const f = Math.random() < 0.04 ? 0.5 : 1; this.holo.holo.opacity = 0.26 * f + Math.sin(now / 160) * 0.03; this.holo.edge.opacity = 0.8 * f; }
-    if (this.core) this.core.scale.setScalar(0.06 * (1 + breathe * 25));
+    if (this.core) { this.coreBase ??= this.core.scale.x; this.core.scale.setScalar(this.coreBase * (1 + breathe * 25)); }
   }
 
   updateProps(on, t) {
