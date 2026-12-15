@@ -10,7 +10,7 @@ const C = { hoodie: 0x2f9bff, hoodieDark: 0x2378cc, pants: 0x1f2a44, cap: 0xff8c
   brow: 0x2b1d14, cheek: 0xff7a8a };
 
 // the looks Lala can have (🎭 button on the avatar cycles through them)
-const LOOKS = { classic: "hoodie and cap", suit: "smart suit", astro: "astronaut", holo: "hologram", orb: "AI orb", agent: "AI head" };
+const LOOKS = { classic: "hoodie and cap", jacket: "leather jacket", suit: "smart suit", astro: "astronaut", holo: "hologram", orb: "AI orb", agent: "AI head" };
 const DEFAULT_LOOK = "classic";
 
 // ------------------------------------------------------------------ moods: face + body targets
@@ -257,14 +257,15 @@ class Avatar3D {
     const P = {
       classic: {},
       suit: { hoodie: 0x1f2a44, hoodieDark: 0x182238, pants: 0x262b36, shoes: 0x1b1b1f, sole: 0x3a3a40 },
+      jacket: { hoodie: 0x18181b, hoodieDark: 0x0d0d0f, pants: 0x2b3442, shoes: 0x141416, sole: 0x2c2c30, hair: 0xb9bcc4, brow: 0x8d9099 },
       astro: { hoodie: 0xf1f3f7, hoodieDark: 0xc7cfdb, pants: 0xe9edf3, shoes: 0x8a93a3, sole: 0x5b6372 },
       holo: {},
     }[style] || {};
     const col = (k) => P[k] ?? C[k];
     const M = { hoodie: mat(col("hoodie")), hoodieDark: mat(col("hoodieDark")), pants: mat(col("pants")), cap: mat(C.cap), capDark: mat(C.capDark),
-      skin: mat(C.skin), skinDark: mat(C.skinDark), hair: mat(C.hair), shoes: mat(col("shoes")), sole: mat(col("sole")),
+      skin: mat(C.skin), skinDark: mat(C.skinDark), hair: mat(col("hair")), shoes: mat(col("shoes")), sole: mat(col("sole")),
       shades: mat(C.shades, { roughness: 0.15, metalness: 0.6 }), white: mat(C.eyeWhite, { roughness: 0.3 }),
-      pupil: mat(C.pupil, { roughness: 0.2 }), brow: mat(C.brow), string: mat(0xf2f2f2) };
+      pupil: mat(C.pupil, { roughness: 0.2 }), brow: mat(col("brow")), string: mat(0xf2f2f2) };
     // legs (pivot at the hips)
     this.legs = [-0.27, 0.27].map((x) => {
       const hip = new THREE.Group(); hip.position.set(x, 0.86, 0); body.add(hip);
@@ -277,7 +278,15 @@ class Avatar3D {
     const torso = new THREE.Group(); torso.position.y = 0.82; body.add(torso); this.torso = torso;
     torso.add(box(1.12, 1.02, 0.64, M.hoodie, 0, 0.52, 0));
     torso.add(box(1.14, 0.12, 0.66, M.hoodieDark, 0, 0.06, 0));                      // waistband
-    if (style === "suit") {                                                            // shirt, tie and lapels
+    if (style === "jacket") {                                                          // shiny leather jacket over a black tee
+      M.hoodie.roughness = 0.32; M.hoodie.metalness = 0.15; M.hoodieDark.roughness = 0.3;
+      torso.add(box(0.34, 0.56, 0.02, mat(0x0a0a0b, { roughness: 0.9 }), 0, 0.72, 0.325));
+      [-1, 1].forEach((sd) => {
+        const l = box(0.16, 0.46, 0.02, M.hoodieDark, sd * 0.22, 0.82, 0.335); l.rotation.z = sd * 0.3; torso.add(l);   // lapels
+        torso.add(box(0.02, 0.6, 0.02, mat(0x9aa0aa, { metalness: 0.8, roughness: 0.3 }), sd * 0.18, 0.4, 0.33));          // zips
+      });
+      torso.add(box(1.2, 0.16, 0.7, M.hoodieDark, 0, 1.02, -0.02));                    // collar
+    } else if (style === "suit") {                                                     // shirt, tie and lapels
       torso.add(box(0.34, 0.5, 0.02, mat(0xf4f6fa), 0, 0.78, 0.325));
       torso.add(box(0.11, 0.42, 0.02, mat(0xc0392b), 0, 0.74, 0.34), box(0.15, 0.08, 0.025, mat(0xa93226), 0, 0.98, 0.34));
       [-1, 1].forEach((sd) => { const l = box(0.12, 0.5, 0.02, M.hoodieDark, sd * 0.2, 0.78, 0.335); l.rotation.z = sd * 0.35; torso.add(l); });
@@ -324,9 +333,16 @@ class Avatar3D {
       head.add(box(0.14, 0.06, 0.14, M.capDark, 0, 1.23, -0.02));                     // button
       head.add(box(0.3, 0.12, 0.05, M.shades, -0.2, 1.07, 0.5), box(0.3, 0.12, 0.05, M.shades, 0.2, 1.07, 0.5), box(0.12, 0.03, 0.04, M.shades, 0, 1.09, 0.5));
     } else {
-      // neat short hair with a side part
-      head.add(box(1.04, 0.2, 0.94, M.hair, 0, 0.98, -0.02));
-      head.add(box(0.7, 0.12, 0.1, M.hair, 0.12, 0.9, 0.44), box(0.3, 0.08, 0.08, M.hair, -0.32, 0.9, 0.44));
+      if (style === "jacket") {
+        // full, swept-back silver hair
+        head.add(box(1.06, 0.28, 0.98, M.hair, 0, 1.0, -0.04));
+        head.add(box(0.96, 0.14, 0.14, M.hair, 0, 0.92, 0.42));
+        head.add(box(1.08, 0.5, 0.3, M.hair, 0, 0.72, -0.36));
+      } else {
+        // neat short hair with a side part
+        head.add(box(1.04, 0.2, 0.94, M.hair, 0, 0.98, -0.02));
+        head.add(box(0.7, 0.12, 0.1, M.hair, 0.12, 0.9, 0.44), box(0.3, 0.08, 0.08, M.hair, -0.32, 0.9, 0.44));
+      }
     }
     // eyes (white + pupil + shine), brows, cheeks, mouth
     this.eyes = [-0.22, 0.22].map((x) => {

@@ -158,7 +158,7 @@ Open the folder in File Explorer with `explorer data`.
 ## 🧢 Lala in 3D (left panel)
 
 **Pick a look:** the small **🎭** button on the avatar cycles through Lala's looks: hoodie and cap (the
-original), smart suit, astronaut, hologram, AI orb and AI head. Your browser remembers the choice. All of them
+original), leather jacket, smart suit, astronaut, hologram, AI orb and AI head. Your browser remembers the choice. All of them
 have the same moods, blinking, gaze and lip-sync; the orb and the AI head have no arms, so their gestures show as
 head movements.
 
