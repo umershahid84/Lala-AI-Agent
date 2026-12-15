@@ -3,8 +3,7 @@
 When it's off, nothing Lala does goes online: no web search, no Claude brain (it runs online), no map,
 place, route or price lookups and no live market data. Online pictures have their own switch,
 🎨 Online pictures (pictures_allowed), so they can stay on while everything else is offline. Everything on your own PC
-keeps working: the free local brain (Ollama), offline Wikipedia, your library, memory, Lalaville, and
-pictures from a local Stable Diffusion.
+keeps working: the free local brain (Ollama), offline Wikipedia, your library, memory and Lalaville.
 
 The choice is saved in data/settings.json, so it survives restarts.
 """

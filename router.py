@@ -134,11 +134,9 @@ def prefetch(text: str, groups: set[str], library: bool, vault_on: bool = False)
         notes.append("Real places, prices and directions need the internet, which the user has switched off. Say so "
                      "briefly (they can tick 🌐 Allow internet) instead of guessing.")
     if "image" in groups and not netguard.pictures_allowed():
-        import images
-        if not images.local_running():
-            notes.append("Making pictures needs the online picture service here (no local Stable Diffusion is "
-                         "running), and the user has switched 🎨 Online pictures off. Say so in one or two sentences "
-                         "(they can tick 🎨 Online pictures) and don't make anything up instead.")
+        notes.append("Making pictures needs the online picture service, and the user has switched 🎨 Online pictures "
+                     "off. Say so in one or two sentences (they can tick 🎨 Online pictures) and don't make anything "
+                     "up instead.")
 
     if not parts and not notes:
         return "", events, want

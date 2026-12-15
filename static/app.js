@@ -405,8 +405,7 @@ function addImage(ev) {
   d.querySelector(".img-dl").setAttribute("download", `lala-${ev.name}`);
   const MODEL_NAMES = { "microsoft/mai-image-2.7": "Microsoft MAI-Image 2.7", zimage: "Z-Image Turbo", flux: "FLUX",
     "basic (no key)": "basic free model (no key)" };
-  d.querySelector(".img-meta .muted").textContent = ev.backend === "local" ? "🖥️ made on your PC"
-    : `🌐 ${MODEL_NAMES[ev.model] || ev.model || "Pollinations"} · via Pollinations`;
+  d.querySelector(".img-meta .muted").textContent = `🌐 ${MODEL_NAMES[ev.model] || ev.model || "Pollinations"} · via Pollinations`;
   d.title = ev.prompt;
   $("feed").append(d); scrollDown();
 }

@@ -373,7 +373,7 @@ How private is it?
 Ask "draw me a cat astronaut in watercolour" or "make a wide sunset wallpaper" and the picture shows up
 in the chat with a **⬇️ Download** link (pictures are also kept in `data\images\`).
 
-- **Online (default):** pictures are made by [Pollinations](https://pollinations.ai), and your picture
+- Pictures are made online by [Pollinations](https://pollinations.ai), and your picture
   description is sent to their service. With no account it uses their basic free model: fine for
   cartoons and scenery, but faces come out soft and it's often busy (Lala retries three times).
   **For much better pictures**, especially people, make a free account at
@@ -382,14 +382,6 @@ in the chat with a **⬇️ Download** link (pictures are also kept in `data\ima
   `export POLLINATIONS_API_KEY=your-key` on macOS / Linux. Lala then uses Microsoft's MAI-Image 2.7 model, made for realistic photos and clear faces (if it's busy or
   down he falls back to Z-Image Turbo, then FLUX; `LALA_IMAGE_MODEL` picks another). Keep the key
   private and never put it in the project's files.
-- **Free, private, on your PC:** if you have a graphics card, install
-  [Stable Diffusion WebUI Forge](https://github.com/lllyasviel/stable-diffusion-webui-forge) (or AUTOMATIC1111 /
-  SD.Next), start it with the `--api` flag, and Lala uses it automatically whenever it's running
-  (`LALA_SD_URL`, default `http://127.0.0.1:7860`; `LALA_SD_STEPS`, default 25).
-- **Sharper local pictures:** `setx LALA_SD_FACES 1` turns on SD.Next's Detailer, which finds faces and redraws
-  them in detail, and `setx LALA_SD_HIRES 1` draws each picture small and then again twice as big (sharper, but
-  about twice as slow). Both help most with `LALA_SD_SMALL=1`, where faces are otherwise only a few pixels wide.
-- `LALA_IMAGE_BACKEND=local|online|auto|off` picks one, and `LALA_IMAGE_ONLINE=0` means never go online.
 - Lala never makes sexual or nude pictures, pictures of real private people, or fakes meant to fool people.
   Picture models can't reliably write exact text.
 
@@ -445,7 +437,7 @@ words, so answers stay quick.
 
 **🎨 Online pictures** (next to it) is a separate switch just for making pictures online with Pollinations: leave it
 on to keep making pictures while everything else is offline, or untick it to stop online pictures even with the
-internet allowed. (A Stable Diffusion on your own PC works either way.)
+internet allowed.
 
 **🌐 Allow internet** (top of the page) is the master switch, saved across restarts. When it's **off**, Lala
 doesn't go online at all: no web search, no Claude brain (it runs online, so the app switches you to the free
@@ -609,7 +601,7 @@ browser ──POST /api/mission──▶ app.py ──▶ agent.run_mission()
 * `websearch.py` — free DuckDuckGo web search and web page reading (`search_web`, `read_web_page`).
 * `router.py` — picks and runs the right lookups (Wikipedia, web, your files) before the free brain answers.
 * `netguard.py` — the 🌐 Allow internet switch that every online feature checks.
-* `images.py` — picture making (`create_image`): local Stable Diffusion or the free Pollinations service.
+* `images.py` — picture making (`create_image`) with the Pollinations service (Microsoft MAI-Image 2.7).
 * `realworld.py` — real places, routes and shop prices (OpenStreetMap, OSRM, Open Prices) and Lala's real-map tools.
 * `city.py` — Lalaville: places, products, daily prices, route finding, directions, and Lala's town tools.
 * `trading.py` — the paper account (fills, monthly reset, yearly roll-up) and Lala's trading tools

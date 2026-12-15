@@ -505,7 +505,7 @@ def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: 
             tools += make_memory_tools(mem, state.emit, trading=bool(with_trading), shared=shared)
             if state.player_id:
                 tools.append(make_name_tool(state))
-        if images.backend() != "off" and use("image") and (netguard.pictures_allowed() or images.local_running()):
+        if use("image") and netguard.pictures_allowed():
             tools += images.make_image_tools(state.emit)
             if lean and PICTURE_ASK.search(user_text):   # small models sometimes describe the picture in words instead
                 system += ("\n\nThe user is asking you to make a picture. Call create_image now with a rich description; "
