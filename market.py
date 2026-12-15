@@ -18,6 +18,8 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+
+import textio
 import math
 import os
 import random
@@ -83,7 +85,7 @@ class _FileTokenStorage:
 
     def _load(self) -> dict:
         try:
-            return json.loads(self.path.read_text())
+            return json.loads(textio.read_text(self.path))
         except (OSError, ValueError):
             return {}
 
@@ -91,7 +93,7 @@ class _FileTokenStorage:
         data = self._load()
         data[key] = value.model_dump(mode="json", exclude_none=True)
         DATA_DIR.mkdir(exist_ok=True)
-        self.path.write_text(json.dumps(data, indent=1))
+        textio.write_text(self.path, json.dumps(data, indent=1))
         try:
             os.chmod(self.path, 0o600)
         except OSError:

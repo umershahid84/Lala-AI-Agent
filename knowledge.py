@@ -18,6 +18,8 @@ import base64
 import html
 import io
 import json
+
+import textio
 import logging
 import math
 import os
@@ -190,7 +192,7 @@ def _load() -> dict[str, Any]:
     global _index
     if _index is None:
         try:
-            _index = json.loads(INDEX_FILE.read_text())
+            _index = json.loads(textio.read_text(INDEX_FILE))
         except (OSError, ValueError):
             _index = {}
         _index.setdefault("files", {})
@@ -200,7 +202,7 @@ def _load() -> dict[str, Any]:
 def _save() -> None:
     DATA_DIR.mkdir(exist_ok=True)
     tmp = INDEX_FILE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(_index, ensure_ascii=False))
+    textio.write_text(tmp, json.dumps(_index, ensure_ascii=False))
     tmp.replace(INDEX_FILE)
 
 

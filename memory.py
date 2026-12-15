@@ -19,6 +19,8 @@ later (see export_training.py and the README).
 from __future__ import annotations
 
 import json
+
+import textio
 import threading
 import uuid
 from datetime import datetime
@@ -39,7 +41,7 @@ class Memory:
         self.path = path
         self.lock = threading.RLock()
         try:
-            self.data = json.loads(path.read_text())
+            self.data = json.loads(textio.read_text(path))
         except (OSError, ValueError):
             self.data = {}
         for kind in LIMITS:
@@ -50,7 +52,7 @@ class Memory:
         with self.lock:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self.data, indent=1, ensure_ascii=False))
+            textio.write_text(tmp, json.dumps(self.data, indent=1, ensure_ascii=False))
             tmp.replace(self.path)
 
     def add(self, kind: str, text: str, source: str = "lala") -> dict:

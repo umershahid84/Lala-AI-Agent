@@ -7,6 +7,8 @@ Each browser profile has a player id; this file maps it to a preferred name, e.g
 from __future__ import annotations
 
 import json
+
+import textio
 import re
 import threading
 from datetime import datetime
@@ -21,7 +23,7 @@ LEADING = re.compile(r"^(please\s+|you can\s+|just\s+)*(call me|my name is|my na
 
 def _load() -> dict:
     try:
-        return json.loads(PROFILES_FILE.read_text())
+        return json.loads(textio.read_text(PROFILES_FILE))
     except (OSError, ValueError):
         return {}
 
@@ -29,7 +31,7 @@ def _load() -> dict:
 def _save(data: dict) -> None:
     DATA_DIR.mkdir(exist_ok=True)
     tmp = PROFILES_FILE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False))
+    textio.write_text(tmp, json.dumps(data, indent=1, ensure_ascii=False))
     tmp.replace(PROFILES_FILE)
 
 

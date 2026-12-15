@@ -22,6 +22,8 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+
+import textio
 import logging
 import os
 import re
@@ -118,7 +120,7 @@ def _write(path: Path, data: bytes) -> None:
 
 def _header() -> dict | None:
     try:
-        return json.loads(HEADER.read_text())
+        return json.loads(textio.read_text(HEADER))
     except (OSError, ValueError):
         return None
 

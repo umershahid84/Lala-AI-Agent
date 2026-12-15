@@ -11,6 +11,8 @@ The choice is saved in data/settings.json, so it survives restarts.
 from __future__ import annotations
 
 import json
+
+import textio
 import threading
 
 from market import DATA_DIR
@@ -25,7 +27,7 @@ def _load() -> dict:
     global _cache
     if _cache is None:
         try:
-            _cache = json.loads(SETTINGS_FILE.read_text())
+            _cache = json.loads(textio.read_text(SETTINGS_FILE))
         except (OSError, ValueError):
             _cache = {}
     return _cache
@@ -42,7 +44,7 @@ def set_allowed(on: bool) -> bool:
         data["internet"] = bool(on)
         DATA_DIR.mkdir(exist_ok=True)
         tmp = SETTINGS_FILE.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, indent=1))
+        textio.write_text(tmp, json.dumps(data, indent=1))
         tmp.replace(SETTINGS_FILE)
     return bool(on)
 
@@ -84,7 +86,7 @@ def set_setting(key: str, value) -> None:
         data[key] = value
         DATA_DIR.mkdir(exist_ok=True)
         tmp = SETTINGS_FILE.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, indent=1))
+        textio.write_text(tmp, json.dumps(data, indent=1))
         tmp.replace(SETTINGS_FILE)
 
 

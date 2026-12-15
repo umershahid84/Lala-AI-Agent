@@ -15,6 +15,8 @@ Rules:
 from __future__ import annotations
 
 import json
+
+import textio
 import threading
 import uuid
 from datetime import date, datetime, time as dtime
@@ -69,7 +71,7 @@ class PaperAccount:
 
     def _load(self) -> dict:
         try:
-            data = json.loads(self.path.read_text())
+            data = json.loads(textio.read_text(self.path))
         except (OSError, ValueError):
             data = {}
         data.setdefault("current", self._fresh_month(month_key()))
@@ -82,7 +84,7 @@ class PaperAccount:
         with self.lock:
             DATA_DIR.mkdir(exist_ok=True)
             tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self.data, indent=1))
+            textio.write_text(tmp, json.dumps(self.data, indent=1))
             tmp.replace(self.path)
 
     @property
