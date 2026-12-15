@@ -414,6 +414,10 @@ insurance, contracts…), tell them in one sentence to switch Brain to 🏠 Free
 """.strip()
 
 
+PICTURE_ASK = re.compile(r"\b(make|create|draw|generate|paint|design|show me|give me)\b.{0,40}\b(pictures?|images?|photos?|"
+                         r"drawings?|paintings?|illustrations?|art|poster|wallpaper|logo)\b|\b(draw|paint|sketch)\b", re.I)
+
+
 OFFLINE = """
 ## The internet is switched off
 The user has switched the internet off. You can't search the web or look up real places, routes, prices or live
@@ -517,6 +521,9 @@ def run_mission(state: AgentState, user_text: str, effort: str = "medium", web: 
                 tools.append(make_name_tool(state))
         if images.backend() != "off" and use("image") and (netguard.pictures_allowed() or images.local_running()):
             tools += images.make_image_tools(state.emit)
+            if lean and PICTURE_ASK.search(user_text):   # small models sometimes describe the picture in words instead
+                system += ("\n\nThe user is asking you to make a picture. Call create_image now with a rich description; "
+                           "don't describe the picture in words instead of making it.")
         if use("file"):                            # Word / PDF / PowerPoint / video files, made offline
             tools += documents.make_file_tools(state, state.emit)
         if wiki.status()["available"] and (use("wiki") or use("web")):
