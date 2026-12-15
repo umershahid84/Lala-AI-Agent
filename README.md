@@ -381,6 +381,9 @@ in the chat with a **⬇️ Download** link (pictures are also kept in `data\ima
   [Stable Diffusion WebUI Forge](https://github.com/lllyasviel/stable-diffusion-webui-forge) (or AUTOMATIC1111 /
   SD.Next), start it with the `--api` flag, and Lala uses it automatically whenever it's running
   (`LALA_SD_URL`, default `http://127.0.0.1:7860`; `LALA_SD_STEPS`, default 25).
+- **Sharper local pictures:** `setx LALA_SD_FACES 1` turns on SD.Next's Detailer, which finds faces and redraws
+  them in detail, and `setx LALA_SD_HIRES 1` draws each picture small and then again twice as big (sharper, but
+  about twice as slow). Both help most with `LALA_SD_SMALL=1`, where faces are otherwise only a few pixels wide.
 - `LALA_IMAGE_BACKEND=local|online|auto|off` picks one, and `LALA_IMAGE_ONLINE=0` means never go online.
 - Lala won't make sexual images, pictures of real private people, or fakes meant to fool people.
   Picture models can't reliably write exact text.

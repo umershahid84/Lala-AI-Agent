@@ -82,10 +82,15 @@ def _local(prompt: str, w: int, h: int) -> bytes:
     # Full-size pictures are slow on small cards and on computers without one: LALA_SD_SMALL=1 makes them
     # 512 pixels on the long side (what SD 1.5 models are made for). Fast "LCM" / "turbo" / "hyper" models
     # want few steps and a low CFG, e.g. LALA_SD_STEPS=6 and LALA_SD_CFG=1.5.
-    scale = 512 / max(w, h) if os.environ.get("LALA_SD_SMALL") == "1" else 1
-    body = {"prompt": prompt, "negative_prompt": NEGATIVE, "steps": int(os.environ.get("LALA_SD_STEPS", "25")),
+    scale = 512 / max(w, h) if netguard.user_env("LALA_SD_SMALL") == "1" else 1
+    body = {"prompt": prompt, "negative_prompt": NEGATIVE, "steps": int(netguard.user_env("LALA_SD_STEPS", "25") or 25),
             "width": int(w * scale) // 64 * 64, "height": int(h * scale) // 64 * 64,
-            "cfg_scale": float(os.environ.get("LALA_SD_CFG", "6"))}
+            "cfg_scale": float(netguard.user_env("LALA_SD_CFG", "6") or 6)}
+    if netguard.user_env("LALA_SD_HIRES") == "1":     # draw small, then redraw it twice as big: much sharper detail
+        body.update(enable_hr=True, hr_scale=2, hr_upscaler="Latent", denoising_strength=0.4,
+                    hr_second_pass_steps=body["steps"])
+    if netguard.user_env("LALA_SD_FACES") == "1":     # SD.Next's Detailer: finds faces and redraws them sharply
+        body.update(detailer_enabled=True)
     try:
         r = httpx.post(f"{SD_URL}/sdapi/v1/txt2img", json=body, timeout=httpx.Timeout(600, connect=3))
         r.raise_for_status()
