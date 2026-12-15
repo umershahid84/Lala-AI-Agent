@@ -158,7 +158,7 @@ Open the folder in File Explorer with `explorer data`.
 ## 🧢 Lala in 3D (left panel)
 
 **Pick a look:** the small **🎭** button on the avatar cycles through Lala's looks: owl (the default), cat,
-blob, voice wave, AI orb, and some people looks (hoodie and cap, leather jacket, smart suit, astronaut, hologram,
+blob, voice wave, AI orb, box characters (cube buddy, retro TV, cardboard box, gift box), and some people looks (hoodie and cap, leather jacket, smart suit, astronaut, hologram,
 AI head). Your browser remembers the choice. All of them have the same moods, blinking, gaze and talking; the
 owl's beak opens when he talks, the cat's tail swishes, and the voice wave's bars move with his voice.
 

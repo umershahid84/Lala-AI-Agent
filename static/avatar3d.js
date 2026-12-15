@@ -3,6 +3,7 @@
 // talking/listening/working states, idle life (breathing, blinking, looking at your pointer) and little
 // floating props (thought bubble, ?, !, Zzz, tears, sparkles, hearts, notes). All original, built from boxes.
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { loadModelAvatar } from "./avatar-model.js";
 
 const C = { hoodie: 0x2f9bff, hoodieDark: 0x2378cc, pants: 0x1f2a44, cap: 0xff8c1a, capDark: 0xd9700f, skin: 0xe0ac80,
@@ -10,7 +11,8 @@ const C = { hoodie: 0x2f9bff, hoodieDark: 0x2378cc, pants: 0x1f2a44, cap: 0xff8c
   brow: 0x2b1d14, cheek: 0xff7a8a };
 
 // the looks Lala can have (🎭 button on the avatar cycles through them)
-const LOOKS = { owl: "owl", cat: "cat", blob: "blob", wave: "voice wave", orb: "AI orb", classic: "hoodie and cap", jacket: "leather jacket",
+const LOOKS = { owl: "owl", cat: "cat", blob: "blob", wave: "voice wave", orb: "AI orb", cube: "cube buddy", tv: "retro TV",
+  cardboard: "cardboard box", gift: "gift box", classic: "hoodie and cap", jacket: "leather jacket",
   suit: "smart suit", astro: "astronaut", holo: "hologram", agent: "AI head" };
 const DEFAULT_LOOK = "owl";
 
@@ -253,8 +255,12 @@ class Avatar3D {
     else if (look === "cat") this.buildCat(body, mat);
     else if (look === "blob") this.buildBlob(body, mat);
     else if (look === "wave") this.buildWave(body, mat);
+    else if (look === "cube") this.buildCube(body, mat);
+    else if (look === "tv") this.buildTV(body, mat);
+    else if (look === "cardboard") this.buildCardboard(body, mat);
+    else if (look === "gift") this.buildGift(body, mat);
     else this.buildClassic(body, mat, box, look);
-    this.propTop = { agent: 1.75, orb: 1.3, astro: 1.6, owl: 1.25, cat: 1.3, blob: 1.2, wave: 1.3 }[look] ?? 1.45;
+    this.propTop = { agent: 1.75, orb: 1.3, astro: 1.6, owl: 1.25, cat: 1.3, blob: 1.2, wave: 1.3, cube: 1.75, tv: 2.0, cardboard: 1.9, gift: 1.95 }[look] ?? 1.45;
   }
 
   // the blocky Lala, dressed for each look: "classic" (hoodie and cap), "suit", "astro" (astronaut), "holo" (hologram)
@@ -352,9 +358,9 @@ class Avatar3D {
     // eyes (white + pupil + shine), brows, cheeks, mouth
     this.eyes = [-0.22, 0.22].map((x) => {
       const g2 = new THREE.Group(); g2.position.set(x, 0.56, 0.455); head.add(g2);
-      g2.add(box(0.2, 0.25, 0.02, M.white));
-      const pupil = box(0.11, 0.14, 0.02, M.pupil, 0, -0.02, 0.012); g2.add(pupil);
-      pupil.add(box(0.035, 0.035, 0.01, M.white, 0.025, 0.035, 0.012));
+      g2.add(this.disc(0.12, M.white, 0, 0, 0.002));
+      const pupil = this.disc(0.065, M.pupil, 0, -0.01, 0.006); g2.add(pupil);
+      pupil.add(this.disc(0.022, M.white, 0.022, 0.025, 0.002));
       return { g: g2, pupil };
     });
     this.brows = [-0.22, 0.22].map((x) => { const b = box(0.27, 0.06, 0.04, M.brow, x, 0.8, 0.465); head.add(b); return b; });
@@ -571,6 +577,104 @@ class Avatar3D {
     this.shadow.visible = false;
   }
 
+  // ---- box looks: a rounded cube buddy, a retro TV, a cardboard box and a gift box
+  rbox(w, h, d, m, x = 0, y = 0, z = 0, r = 0.08) {
+    const b = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 4, Math.min(r, w / 2, h / 2, d / 2)), m); b.position.set(x, y, z); return b;
+  }
+  // stubby arms and legs made of small rounded boxes, so the box characters can wave, cheer and dance
+  boxLimbs(body, torso, m, handM, shoulderX, shoulderY, hipX, legLen = 0.4) {
+    this.legs = [-hipX, hipX].map((x) => {
+      const hip = new THREE.Group(); hip.position.set(x, legLen + 0.06, 0); body.add(hip);
+      hip.add(this.rbox(0.16, legLen, 0.16, m, 0, -legLen / 2, 0, 0.05));
+      hip.add(this.rbox(0.26, 0.1, 0.3, handM, 0, -legLen, 0.05, 0.04));
+      return hip;
+    });
+    const arm = (x) => {
+      const sh2 = new THREE.Group(); sh2.position.set(x, shoulderY, 0); torso.add(sh2);
+      sh2.add(this.rbox(0.14, 0.36, 0.14, m, 0, -0.16, 0, 0.05));
+      const el = new THREE.Group(); el.position.y = -0.34; sh2.add(el);
+      el.add(this.rbox(0.13, 0.26, 0.13, m, 0, -0.12, 0, 0.05));
+      const hand = this.rbox(0.2, 0.18, 0.2, handM, 0, -0.3, 0, 0.07); el.add(hand);
+      return { sh: sh2, el, hand };
+    };
+    this.armR = arm(-shoulderX); this.armL = arm(shoulderX);
+    this.thumb = new THREE.Group(); this.armL.el.add(this.thumb);
+  }
+  // a face on a flat front: round eyes, brows, blush, mouth
+  flatFace(head, y, z, scale = 1, opts = {}) {
+    this.roundEyes(head, [-0.24 * scale, 0.24 * scale], y, z, 0.13 * scale, opts.iris ?? null);
+    this.eyes.forEach((e) => { e.g.rotation.y = 0; });
+    this.softBrows(head, [-0.24 * scale, 0.24 * scale], y + 0.2 * scale, z, 0.18 * scale, opts.brow);
+    this.blush(head, [-0.42 * scale, 0.42 * scale], y - 0.16 * scale, z, opts.blush);
+    this.mouthAt(head, 0.32 * scale, y - 0.24 * scale, z + 0.002);
+  }
+
+  buildCube(body, mat) {
+    const blue = mat(0x7cc4ff, { roughness: 0.3 }), deep = mat(0x4f8fe0, { roughness: 0.35 });
+    const torso = new THREE.Group(); torso.position.y = 0.5; body.add(torso); this.torso = torso;
+    this.boxLimbs(body, torso, deep, deep, 0.78, 0.75, 0.3);
+    const neck = new THREE.Group(); neck.position.y = 0; torso.add(neck); this.neck = neck;
+    const head = new THREE.Group(); neck.add(head); this.head = head;
+    head.add(this.rbox(1.3, 1.3, 1.1, blue, 0, 0.75, 0, 0.22));
+    head.add(this.rbox(0.36, 0.12, 0.36, deep, 0, 1.45, 0, 0.05));                       // little top button
+    this.flatFace(head, 0.86, 0.556, 1.15, { brow: mat(0x24508f) });
+  }
+
+  buildTV(body, mat) {
+    const wood = mat(0xb5733f, { roughness: 0.6 }), trim = mat(0x7a4a26, { roughness: 0.6 }), metal = mat(0xc9ced6, { metalness: 0.5, roughness: 0.3 });
+    const torso = new THREE.Group(); torso.position.y = 0.5; body.add(torso); this.torso = torso;
+    this.boxLimbs(body, torso, metal, trim, 0.86, 0.75, 0.36);
+    const neck = new THREE.Group(); torso.add(neck); this.neck = neck;
+    const head = new THREE.Group(); neck.add(head); this.head = head;
+    head.add(this.rbox(1.55, 1.2, 0.9, wood, 0, 0.72, 0, 0.12));
+    head.add(this.rbox(1.12, 0.92, 0.04, mat(0x1d2433, { roughness: 0.2 }), -0.13, 0.72, 0.45, 0.1));  // screen bezel
+    const screen = this.rbox(1.02, 0.82, 0.02, new THREE.MeshBasicMaterial({ color: 0x9ff0d8 }), -0.13, 0.72, 0.47, 0.09); head.add(screen);
+    [0.95, 0.72].forEach((y) => head.add(this.egg(0.07, 0.07, 0.04, trim, 0.62, y, 0.46)));      // knobs
+    [0.5, 0.45, 0.4].forEach((y) => head.add(this.rbox(0.18, 0.02, 0.02, trim, 0.62, y, 0.46, 0.005)));  // speaker grille
+    [-1, 1].forEach((sd) => {                                                                     // antennas
+      const a = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.6, 8), metal); a.position.set(sd * 0.18, 1.55, 0); a.rotation.z = sd * -0.45; head.add(a);
+      head.add(this.egg(0.05, 0.05, 0.05, mat(0xff5d6c), sd * 0.31, 1.82, 0));
+    });
+    // the face lives on the screen
+    const face = new THREE.Group(); face.position.x = -0.13; head.add(face);
+    this.flatFace(face, 0.8, 0.485, 0.95, { brow: mat(0x16403a) });
+  }
+
+  buildCardboard(body, mat) {
+    const card = mat(0xc89a62, { roughness: 0.95 }), dark = mat(0xa87b47, { roughness: 0.95 }), tape = mat(0xe8d6a8, { roughness: 0.5 });
+    const torso = new THREE.Group(); torso.position.y = 0.5; body.add(torso); this.torso = torso;
+    this.boxLimbs(body, torso, dark, dark, 0.8, 0.75, 0.3);
+    const neck = new THREE.Group(); torso.add(neck); this.neck = neck;
+    const head = new THREE.Group(); neck.add(head); this.head = head;
+    head.add(this.rbox(1.4, 1.25, 1.1, card, 0, 0.72, 0, 0.03));
+    head.add(this.rbox(0.3, 0.02, 1.12, tape, 0, 1.345, 0, 0.005));                     // tape across the top
+    [-1, 1].forEach((sd) => {                                                            // open flaps
+      const flap = this.rbox(0.7, 0.03, 1.08, dark, 0, 0, 0, 0.01);
+      const hinge = new THREE.Group(); hinge.position.set(sd * 0.7, 1.345, 0); hinge.rotation.z = sd * 0.7; head.add(hinge);
+      flap.position.x = sd * 0.35; hinge.add(flap);
+    });
+    head.add(this.rbox(0.36, 0.2, 0.01, mat(0xf4f1ea), 0.36, 0.25, 0.556, 0.01));        // shipping label
+    head.add(this.rbox(0.18, 0.18, 0.01, mat(0x2b2b2b), -0.48, 0.25, 0.556, 0.005));      // "this side up" mark
+    this.flatFace(head, 0.86, 0.556, 1.05, { brow: mat(0x5a3d1e) });
+  }
+
+  buildGift(body, mat) {
+    const red = mat(0xe0434f, { roughness: 0.45 }), gold = mat(0xffc93c, { roughness: 0.3, metalness: 0.3 });
+    const torso = new THREE.Group(); torso.position.y = 0.5; body.add(torso); this.torso = torso;
+    this.boxLimbs(body, torso, mat(0xb8323d), gold, 0.78, 0.75, 0.3);
+    const neck = new THREE.Group(); torso.add(neck); this.neck = neck;
+    const head = new THREE.Group(); neck.add(head); this.head = head;
+    head.add(this.rbox(1.3, 1.2, 1.1, red, 0, 0.7, 0, 0.06));
+    head.add(this.rbox(1.42, 0.22, 1.2, mat(0xc8353f, { roughness: 0.45 }), 0, 1.24, 0, 0.05));   // lid
+    head.add(this.rbox(1.34, 0.18, 1.14, gold, 0, 0.3, 0, 0.02));                                 // ribbon around the box
+    head.add(this.rbox(0.18, 0.24, 1.24, gold, 0, 1.24, 0, 0.02));                                // ribbon over the lid
+    [-1, 1].forEach((sd) => {                                                                     // bow
+      const loop = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.06, 12, 32), gold); loop.position.set(sd * 0.2, 1.5, 0); loop.rotation.set(0, 0.3 * sd, sd * 0.5); head.add(loop);
+    });
+    head.add(this.egg(0.09, 0.09, 0.09, gold, 0, 1.47, 0));
+    this.flatFace(head, 0.86, 0.556, 1.1, { brow: mat(0x7a1c24) });
+  }
+
   // the AI orb: a glowing sphere of light with a face, two turning rings, floating gently (no body)
   buildOrb(body, mat, box) {
     const glow = (c, i = 1.8) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: i, roughness: 0.3 });
@@ -598,8 +702,8 @@ class Avatar3D {
     // face
     this.eyes = [-0.2, 0.2].map((x) => {
       const g2 = new THREE.Group(); g2.position.set(x, 0.62, 0.6); g2.rotation.y = x * 0.9; head.add(g2);
-      g2.add(box(0.14, 0.22, 0.02, glow(0xffffff, 1.6)));
-      const pupil = box(0.07, 0.1, 0.02, glow(0x7af0ff, 2.2), 0, -0.02, 0.012); g2.add(pupil);
+      g2.add(this.disc(0.1, glow(0xffffff, 1.6), 0, 0, 0));
+      const pupil = this.disc(0.05, glow(0x7af0ff, 2.2), 0, -0.01, 0.004); g2.add(pupil);
       return { g: g2, pupil };
     });
     this.brows = [-0.2, 0.2].map((x) => { const b = box(0.16, 0.03, 0.02, glow(0xffffff, 1.2), x, 0.8, 0.5); b.rotation.y = x * 0.9; head.add(b); return b; });
@@ -656,8 +760,8 @@ class Avatar3D {
     // face: glowing eyes with a bright highlight, light brows, soft cheek lights, glowing mouth
     this.eyes = [-0.21, 0.21].map((x) => {
       const g2 = new THREE.Group(); g2.position.set(x, 0.56, 0.545); g2.rotation.y = x * 1.2; head.add(g2);
-      g2.add(box(0.17, 0.1, 0.02, cyan));
-      const pupil = box(0.08, 0.06, 0.02, glow(0xffffff, 2.4), 0, -0.02, 0.012); g2.add(pupil);
+      g2.add(this.disc(0.07, cyan, 0, 0, 0.005));
+      const pupil = this.disc(0.035, glow(0xffffff, 2.4), 0, -0.005, 0.009); g2.add(pupil);
       return { g: g2, pupil };
     });
     this.brows = [-0.21, 0.21].map((x) => { const b = box(0.2, 0.025, 0.02, cyan, x, 0.8, 0.49); b.rotation.y = x * 1.4; head.add(b); return b; });
