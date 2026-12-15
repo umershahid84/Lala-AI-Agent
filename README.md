@@ -421,6 +421,13 @@ needed. It uses free [Kiwix](https://kiwix.org) files (`.zim`):
 finds. The Claude brain keeps its own built-in web search. DuckDuckGo sometimes turns away a burst of searches;
 Lala then says he couldn't check the web instead of guessing.
 
+**"Windows blocked the Wikipedia reader"?** Windows' Smart App Control (or a work PC's Application Control
+policy) refused to load the `libzim` reader's DLL. The `.zim` file is fine. First try a fresh copy of the reader:
+`pip install --force-reinstall libzim`. If it's still blocked, the choice is yours: Smart App Control can be
+switched off under Settings → Privacy & security → Windows Security → App & browser control → Smart App Control
+settings (on some Windows versions it can't be switched back on without resetting Windows), or simply go without
+offline Wikipedia: everything else in Lala keeps working.
+
 **The router (free brain).** Small local models often guess instead of searching. So before the free brain
 answers, code looks at your message and does the obvious lookups itself: encyclopedic questions ("who invented
 the telephone?") → offline Wikipedia; current things ("latest news", "weather today", "who won") → web search;

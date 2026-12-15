@@ -71,6 +71,9 @@ def _probe(key: tuple, path: Path) -> None:
             r = subprocess.run([sys.executable, "-c", PROBE, str(path)], capture_output=True, text=True, timeout=300)
             if r.returncode == 0:
                 reason = ""
+            elif "Application Control" in r.stderr:
+                reason = ("Windows blocked the Wikipedia reader (Smart App Control / Application Control blocked "
+                          "libzim's DLL). The .zim file itself is fine; see the README's Offline Wikipedia section")
             elif "libzim" in r.stderr and "No module" in r.stderr:
                 reason = "the libzim package isn't installed (run: pip install libzim)"
             else:
